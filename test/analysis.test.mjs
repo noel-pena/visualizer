@@ -1,0 +1,198 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { analyseTrack, FRAME_RATE } from '../js/modules/analysis/analyseTrack.js';
+import { TrackAnalysis } from '../js/modules/analysis/TrackAnalysis.js';
+
+const SAMPLE_RATE = 44100;
+
+// Deterministic noise, so a failure reproduces
+function noiseSource(seed = 1) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 0x80000000 - 1;
+  };
+}
+
+// A drum loop: kick on every beat, snare on beats 2 and 4, hats on the
+// eighths, over a held bass note. Returns stereo channels and the hit times.
+function drumLoop(bpm, seconds, { offset = 0.2 } = {}) {
+  const length = Math.round(seconds * SAMPLE_RATE);
+  const left = new Float32Array(length);
+  const noise = noiseSource(7);
+  const beat = 60 / bpm;
+  const kicks = [], snares = [], hats = [];
+
+  const add = (time, lengthSeconds, voice) => {
+    const start = Math.round(time * SAMPLE_RATE);
+    const count = Math.round(lengthSeconds * SAMPLE_RATE);
+    for (let i = 0; i < count && start + i < length; i++) left[start + i] += voice(i / SAMPLE_RATE, i);
+  };
+
+  for (let i = 0; i < length; i++) left[i] += 0.05 * Math.sin((2 * Math.PI * 55 * i) / SAMPLE_RATE);
+
+  for (let k = 0; offset + k * beat < seconds - 0.5; k++) {
+    const t = offset + k * beat;
+    kicks.push(t);
+    let phase = 0;
+    add(t, 0.18, (s) => {
+      phase += (2 * Math.PI * (50 + 70 * Math.exp(-s * 40))) / SAMPLE_RATE;
+      return 0.6 * Math.sin(phase) * Math.exp(-s * 18);
+    });
+
+    if (k % 2 === 1) {
+      snares.push(t);
+      add(t, 0.12, (s) => (0.25 * noise() + 0.2 * Math.sin(2 * Math.PI * 220 * s)) * Math.exp(-s * 30));
+    }
+
+    for (const hatTime of [t, t + beat / 2]) {
+      hats.push(hatTime);
+      let previous = 0;
+      add(hatTime, 0.03, (s) => {
+        const n = noise();
+        const highPassed = n - previous; // crude high-pass
+        previous = n;
+        return 0.12 * highPassed * Math.exp(-s * 120);
+      });
+    }
+  }
+
+  return { channels: [left, Float32Array.from(left)], kicks, snares, hats };
+}
+
+// Share of `expected` times that have a detected time within `tolerance`
+function recall(expected, detected, tolerance = 0.03) {
+  let hit = 0;
+  for (const t of expected) {
+    if (Array.prototype.some.call(detected, (d) => Math.abs(d - t) <= tolerance)) hit++;
+  }
+  return hit / expected.length;
+}
+
+for (const bpm of [92, 120, 137, 174 / 2]) {
+  test(`finds the tempo and beat grid of a ${bpm} BPM loop`, () => {
+    const loop = drumLoop(bpm, 60);
+    const result = analyseTrack(loop.channels, SAMPLE_RATE);
+
+    assert.ok(Math.abs(result.bpm - bpm) < 0.1, `bpm was ${result.bpm}`);
+
+    // Every grid beat sits on a kick
+    const period = 60 / bpm;
+    let worst = 0;
+    for (const t of result.beatTimes) {
+      const fromKick = (((t - 0.2) % period) + period) % period;
+      worst = Math.max(worst, Math.min(fromKick, period - fromKick));
+    }
+    assert.ok(worst < 0.025, `grid drifted ${Math.round(worst * 1000)} ms off the kicks`);
+    assert.ok(Math.abs(result.beatTimes.length - loop.kicks.length) <= 2);
+  });
+}
+
+test('separates kick, snare and hat hits', () => {
+  const loop = drumLoop(120, 30);
+  const result = analyseTrack(loop.channels, SAMPLE_RATE);
+
+  assert.ok(recall(loop.kicks, result.kickTimes) > 0.95, 'missed kicks');
+  assert.ok(recall(loop.snares, result.snareTimes) > 0.95, 'missed snares');
+  assert.ok(recall(loop.hats, result.hatTimes) > 0.9, 'missed hats');
+
+  // A kick on its own isn't also reported as a snare
+  assert.ok(recall(result.snareTimes, loop.snares) > 0.95, 'false snares');
+
+  // No kicks invented between the beats
+  assert.ok(recall(result.kickTimes, loop.kicks) > 0.95, 'false kicks');
+  assert.ok(result.kickTimes.length <= loop.kicks.length + 2);
+
+  // Envelopes are per frame and stay in range
+  assert.equal(result.kick.length, result.frameCount);
+  for (const v of result.kick) assert.ok(v >= 0 && v <= 1);
+});
+
+test('measures loudness and peak', () => {
+  // BS.1770: a full-scale 1 kHz sine in one channel reads -3.01 LUFS
+  const length = SAMPLE_RATE * 10;
+  const sine = new Float32Array(length);
+  for (let i = 0; i < length; i++) sine[i] = Math.sin((2 * Math.PI * 997 * i) / SAMPLE_RATE);
+  const result = analyseTrack([sine], SAMPLE_RATE);
+  assert.ok(Math.abs(result.loudness - -3.01) < 0.1, `loudness was ${result.loudness}`);
+  assert.ok(Math.abs(result.peakDb) < 0.01, `peak was ${result.peakDb}`);
+
+  // 20 dB quieter reads 20 LU lower, at another sample rate too
+  const quiet = new Float32Array(48000 * 10);
+  for (let i = 0; i < quiet.length; i++) quiet[i] = 0.1 * Math.sin((2 * Math.PI * 997 * i) / 48000);
+  const quietResult = analyseTrack([quiet], 48000);
+  assert.ok(Math.abs(quietResult.loudness - -23.01) < 0.1, `loudness was ${quietResult.loudness}`);
+});
+
+test('reports no tempo, hits or loudness for silence', () => {
+  const result = analyseTrack([new Float32Array(SAMPLE_RATE * 12)], SAMPLE_RATE);
+  assert.equal(result.bpm, 0);
+  assert.equal(result.beatTimes.length, 0);
+  assert.equal(result.kickTimes.length, 0);
+  assert.equal(result.loudness, null);
+  assert.equal(result.peakDb, -Infinity);
+});
+
+test('reports no tempo for steady noise', () => {
+  const noise = noiseSource(3);
+  const samples = Float32Array.from({ length: SAMPLE_RATE * 20 }, () => 0.3 * noise());
+  const result = analyseTrack([samples], SAMPLE_RATE);
+  assert.equal(result.bpm, 0, `confidence ${result.tempoConfidence}`);
+});
+
+test('handles a clip shorter than one FFT window', () => {
+  const result = analyseTrack([new Float32Array(500).fill(0.5)], SAMPLE_RATE);
+  assert.equal(result.frameCount, 1);
+  assert.equal(result.bpm, 0);
+});
+
+test('a sine lands in the right band at the right level', () => {
+  const length = SAMPLE_RATE * 2;
+  const sine = Float32Array.from({ length }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 1000 * i) / SAMPLE_RATE));
+  const result = analyseTrack([sine], SAMPLE_RATE);
+  const frame = result.bands.subarray(60 * result.bandCount, 61 * result.bandCount);
+  const loudest = frame.indexOf(Math.max(...frame));
+  assert.ok(result.bandEdges[loudest] <= 1000 && result.bandEdges[loudest + 1] > 1000);
+  // 0.5 amplitude = -6 dB, on a 60 dB scale = 0.9
+  assert.ok(Math.abs(frame[loudest] - 0.9) < 0.02, `level was ${frame[loudest]}`);
+});
+
+test('TrackAnalysis reads levels and hits by time', () => {
+  const loop = drumLoop(120, 20);
+  const analysis = new TrackAnalysis(analyseTrack(loop.channels, SAMPLE_RATE));
+  const out = {};
+
+  analysis.sample(5, out);
+  for (const key of ['bass', 'mid', 'high', 'avg', 'kick', 'snare', 'hat']) {
+    assert.ok(out[key] >= 0 && out[key] <= 1, `${key} was ${out[key]}`);
+  }
+  assert.equal(out.bands.length, analysis.bandCount);
+  assert.ok(out.bass > 0.1, 'bass should register on a kick-heavy loop');
+
+  // Past either end clamps instead of reading outside the data
+  analysis.sample(-3, out);
+  analysis.sample(999, out);
+  assert.ok(Number.isFinite(out.bass));
+
+  // Two seconds at 120 BPM holds four beats and four kicks
+  assert.equal(analysis.countBetween(analysis.beatTimes, 4.1, 6.1), 4);
+  assert.equal(analysis.countBetween(analysis.kickTimes, 4.1, 6.1), 4);
+  assert.ok(analysis.strongestBetween(analysis.kickTimes, analysis.kickStrengths, 4.1, 6.1) > 0);
+  assert.equal(analysis.strongestBetween(analysis.kickTimes, analysis.kickStrengths, 4.3, 4.4), -1);
+
+  // The kick envelope is high just after a kick and low just before the next
+  const kickTime = loop.kicks[10];
+  assert.ok(analysis.sample(kickTime + 0.02, out).kick > 0.2);
+  assert.ok(analysis.sample(kickTime + 0.45, out).kick < 0.05);
+});
+
+test('analysing a four-minute track is quick', () => {
+  const loop = drumLoop(128, 240);
+  const started = performance.now();
+  const result = analyseTrack(loop.channels, SAMPLE_RATE);
+  const elapsed = performance.now() - started;
+  assert.equal(result.frameCount, 240 * FRAME_RATE);
+  assert.ok(Math.abs(result.bpm - 128) < 0.05, `bpm was ${result.bpm}`);
+  assert.ok(elapsed < 10000, `took ${Math.round(elapsed)} ms`);
+  console.log(`  4:00 analysed in ${Math.round(elapsed)} ms`);
+});

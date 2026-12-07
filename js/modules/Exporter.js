@@ -8,17 +8,12 @@ import {
   canEncodeVideo,
   canEncodeAudio
 } from 'mediabunny';
-import { OfflineAnalyser } from './OfflineAnalyser.js';
 import { packageLivePhoto } from './LivePhotoPackager.js';
 
 // Scene updates per second of video. The preview advances motion once per
 // display frame (60 Hz), so the export simulates at the same rate to move
 // identically — a 30 FPS export runs two updates per rendered frame.
 const SIM_RATE = 60;
-
-// Analysis run-in before the first frame, so smoothing and beat history are
-// already warm when a clip starts mid-song
-const PREROLL_TICKS = SIM_RATE;
 
 // Seamless loops dissolve their last second into the moments just before
 // their first frame, so the end flows back into the start
@@ -182,6 +177,12 @@ export class Exporter {
         };
       }
 
+      // The same whole-track analysis the preview reads, so the export
+      // reacts to the music exactly as the preview does
+      if (!(await audioManager.analysisReady())) {
+        throw new ExportError("This track couldn't be analysed, so the video can't react to it. Try loading it again.");
+      }
+
       const audioBuffer = await audioManager.decodeFile();
       const sampleRate = audioBuffer.sampleRate;
       const channelCount = audioBuffer.numberOfChannels;
@@ -222,12 +223,11 @@ export class Exporter {
       // The simulated clock starts at the real time, so time-based motion
       // (auto camera, hue drift) continues from where the preview was
       const baseNow = Date.now();
-      const analyser = new OfflineAnalyser(audioBuffer);
       effectController.resetTransientState();
       audioManager.resetAnalysis();
-      for (let i = PREROLL_TICKS; i > 0; i--) {
-        audioManager.updateOffline(analyser, start - i / SIM_RATE, baseNow - i * tickMs);
-      }
+      // One reading just before the first frame, so a hit that lands on the
+      // first frame counts as new
+      audioManager.updateAt(start - 1 / SIM_RATE, baseNow - tickMs);
 
       const startSample = Math.round(start * sampleRate);
       const endSample = Math.min(audioBuffer.length, startSample + Math.round(length * sampleRate));
@@ -243,7 +243,7 @@ export class Exporter {
         for (let k = 0; k < ticksPerFrame; k++) {
           const tick = frame * ticksPerFrame + k;
           const now = baseNow + tick * tickMs;
-          audioManager.updateOffline(analyser, start + tick / SIM_RATE, now);
+          audioManager.updateAt(start + tick / SIM_RATE, now);
           rendererManager.step(now, audioManager.getAudioData());
         }
 

@@ -3,12 +3,13 @@
 // cache first would pin users to stale builds. The cache is only a fallback
 // for when the phone is offline.
 
-const CACHE = 'visualizer-v1';
+const CACHE = 'visualizer-v2';
 
 const SHELL = [
   './',
   './index.html',
   './js/app.js',
+  './js/analysis-worker.js',
   './css/app.css',
   './site.webmanifest',
   './icon-192.png',

@@ -129,8 +129,9 @@ export class PresetManager {
       });
     }
 
-    // Beat-synced mode: tick on bar boundaries (4 detected beats = 1 bar)
-    this.app.audioManager?.beatCallbacks.push(() => {
+    // Beat-synced mode: tick on bar boundaries (4 beats of the track's tempo
+    // grid = 1 bar)
+    this.app.audioManager?.gridBeatCallbacks.push(() => {
       if (!this.autopilotEnabled || this.autopilotSync !== 'beats') return;
       this.beatCounter++;
       const bars = parseInt(document.getElementById('autopilot-bars-slider')?.value || '4');

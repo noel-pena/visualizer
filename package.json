@@ -1,6 +1,6 @@
 {
   "name": "visualizer",
-  "version": "0.0.1",
+  "version": "2.0.0-dev",
   "description": "",
   "private": true,
   "keywords": [
@@ -9,7 +9,7 @@
   "license": "",
   "author": "",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test test/",
     "start": "webpack serve --open --config webpack.config.dev.js",
     "build": "webpack --config webpack.config.prod.js",
     "predeploy": "npm run build",

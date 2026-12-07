@@ -546,13 +546,13 @@
       <details class="lr-section">
         <summary>Audio Routing</summary>
         <div class="lr-section-body">
-        <p class="text-[11px] text-lr-faint mb-3">Pick which frequency band drives each parameter, and how hard. Only reacts while a track is playing.</p>
+        <p class="text-[11px] text-lr-faint mb-3">Pick which frequency band or drum hit drives each parameter, and how hard. Only reacts while a track is playing.</p>
 
         <div class="mb-3">
           <div class="flex justify-between items-center mb-1">
             <span class="text-xs text-lr-dim">Scale Pulse</span>
             <select id="route-scale-band" class="bg-lr-field border border-lr-line rounded px-1.5 py-0.5 text-xs focus:outline-none focus:border-lr-accent">
-              <option value="bass" selected>Bass</option><option value="mid">Mid</option><option value="high">High</option><option value="avg">Avg</option><option value="off">Off</option>
+              <option value="bass" selected>Bass</option><option value="mid">Mid</option><option value="high">High</option><option value="kick">Kick</option><option value="snare">Snare</option><option value="hat">Hat</option><option value="avg">Avg</option><option value="off">Off</option>
             </select>
           </div>
           <input type="range" id="route-scale-amount" min="0" max="2" step="0.05" value="1">
@@ -562,7 +562,7 @@
           <div class="flex justify-between items-center mb-1">
             <span class="text-xs text-lr-dim">Rotation Boost</span>
             <select id="route-rotation-band" class="bg-lr-field border border-lr-line rounded px-1.5 py-0.5 text-xs focus:outline-none focus:border-lr-accent">
-              <option value="bass">Bass</option><option value="mid">Mid</option><option value="high" selected>High</option><option value="avg">Avg</option><option value="off">Off</option>
+              <option value="bass">Bass</option><option value="mid">Mid</option><option value="high" selected>High</option><option value="kick">Kick</option><option value="snare">Snare</option><option value="hat">Hat</option><option value="avg">Avg</option><option value="off">Off</option>
             </select>
           </div>
           <input type="range" id="route-rotation-amount" min="0" max="2" step="0.05" value="1">
@@ -572,7 +572,7 @@
           <div class="flex justify-between items-center mb-1">
             <span class="text-xs text-lr-dim">Hue / Color Shift</span>
             <select id="route-hue-band" class="bg-lr-field border border-lr-line rounded px-1.5 py-0.5 text-xs focus:outline-none focus:border-lr-accent">
-              <option value="bass">Bass</option><option value="mid" selected>Mid</option><option value="high">High</option><option value="avg">Avg</option><option value="off">Off</option>
+              <option value="bass">Bass</option><option value="mid" selected>Mid</option><option value="high">High</option><option value="kick">Kick</option><option value="snare">Snare</option><option value="hat">Hat</option><option value="avg">Avg</option><option value="off">Off</option>
             </select>
           </div>
           <input type="range" id="route-hue-amount" min="0" max="2" step="0.05" value="1">
@@ -582,7 +582,7 @@
           <div class="flex justify-between items-center mb-1">
             <span class="text-xs text-lr-dim">Glitch Trigger <span class="text-lr-faint">(sensitivity)</span></span>
             <select id="route-glitch-band" class="bg-lr-field border border-lr-line rounded px-1.5 py-0.5 text-xs focus:outline-none focus:border-lr-accent">
-              <option value="bass" selected>Bass</option><option value="mid">Mid</option><option value="high">High</option><option value="avg">Avg</option><option value="off">Off</option>
+              <option value="bass" selected>Bass</option><option value="mid">Mid</option><option value="high">High</option><option value="kick">Kick</option><option value="snare">Snare</option><option value="hat">Hat</option><option value="avg">Avg</option><option value="off">Off</option>
             </select>
           </div>
           <input type="range" id="route-glitch-amount" min="0" max="2" step="0.05" value="1">
@@ -592,7 +592,7 @@
           <div class="flex justify-between items-center mb-1">
             <span class="text-xs text-lr-dim">Bloom Pulse</span>
             <select id="route-bloom-band" class="bg-lr-field border border-lr-line rounded px-1.5 py-0.5 text-xs focus:outline-none focus:border-lr-accent">
-              <option value="bass">Bass</option><option value="mid">Mid</option><option value="high">High</option><option value="avg">Avg</option><option value="off" selected>Off</option>
+              <option value="bass">Bass</option><option value="mid">Mid</option><option value="high">High</option><option value="kick">Kick</option><option value="snare">Snare</option><option value="hat">Hat</option><option value="avg">Avg</option><option value="off" selected>Off</option>
             </select>
           </div>
           <input type="range" id="route-bloom-amount" min="0" max="2" step="0.05" value="1">
@@ -602,7 +602,7 @@
           <div class="flex justify-between items-center mb-1">
             <span class="text-xs text-lr-dim">Kaleidoscope Spin</span>
             <select id="route-kaleido-band" class="bg-lr-field border border-lr-line rounded px-1.5 py-0.5 text-xs focus:outline-none focus:border-lr-accent">
-              <option value="bass">Bass</option><option value="mid">Mid</option><option value="high">High</option><option value="avg">Avg</option><option value="off" selected>Off</option>
+              <option value="bass">Bass</option><option value="mid">Mid</option><option value="high">High</option><option value="kick">Kick</option><option value="snare">Snare</option><option value="hat">Hat</option><option value="avg">Avg</option><option value="off" selected>Off</option>
             </select>
           </div>
           <input type="range" id="route-kaleido-amount" min="0" max="2" step="0.05" value="1">

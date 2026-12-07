@@ -1,3 +1,5 @@
+import { TrackAnalysis } from './analysis/TrackAnalysis.js';
+
 export default class AudioManager {
     constructor() {
         this.audioContext = null;
@@ -46,7 +48,25 @@ export default class AudioManager {
             strength: 0,     // instant/average energy ratio at the last beat
             isBeat: false,   // true only on the frame a beat was detected
         };
-        this.beatCallbacks = []; // push (strength, bpm) => {} to subscribe
+        this.beatCallbacks = []; // push (strength, bpm) => {} to subscribe (fires on kicks)
+        this.gridBeatCallbacks = []; // push () => {} to subscribe (fires on every beat of the tempo grid)
+
+        // Whole-track analysis, done once in a worker when a track loads.
+        // While it's ready, every reading below comes from it, looked up by
+        // playback time; until then (or if it fails) the live analysers are
+        // used instead.
+        this.analysis = null;
+        this.analysisStatus = 'none'; // 'none' | 'running' | 'ready' | 'failed'
+        this.onAnalysis = null; // (status, analysis) => {}
+        this.analysisJob = 0;
+        this.analysisPromise = null;
+        this.analysisWorker = null;
+        this.lastAnalysisTime = null; // track time of the previous reading
+        this.frame = { bass: 0, mid: 0, high: 0, avg: 0, kick: 0, snare: 0, hat: 0, bands: null };
+
+        // The media element's clock, and when it last moved (see playhead())
+        this.clockTime = 0;
+        this.clockSeenAt = 0;
     }
 
     init() {
@@ -145,6 +165,71 @@ export default class AudioManager {
         this.trackName = file.name;
         this.file = file;
         this.audioElement.load();
+        this.analyseFile(file);
+    }
+
+    // Decode the track and analyse all of it in a worker. Resolves with the
+    // TrackAnalysis, or null if it failed or another track was loaded first.
+    analyseFile(file) {
+        const job = ++this.analysisJob;
+        this.analysisWorker?.terminate();
+        this.analysisWorker = null;
+        this.analysis = null;
+        this.beat.bpm = 0;
+        this.setAnalysisStatus('running');
+
+        this.analysisPromise = this.runAnalysis(file, job).then(
+            (data) => {
+                if (job !== this.analysisJob) return null;
+                this.analysis = new TrackAnalysis(data);
+                this.lastAnalysisTime = null;
+                this.beat.bpm = this.analysis.bpm;
+                this.setAnalysisStatus('ready');
+                return this.analysis;
+            },
+            (e) => {
+                if (job !== this.analysisJob) return null;
+                console.warn('Track analysis failed; using live analysis instead:', e);
+                this.setAnalysisStatus('failed');
+                return null;
+            }
+        );
+        return this.analysisPromise;
+    }
+
+    async runAnalysis(file, job) {
+        const buffer = await this.audioContext.decodeAudioData(await file.arrayBuffer());
+        if (job !== this.analysisJob) return null;
+
+        // Copies, handed over to the worker rather than shared with it
+        const channels = [];
+        for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c).slice());
+
+        return new Promise((resolve, reject) => {
+            const worker = new Worker(/* webpackChunkName: "analysis-worker" */ new URL('./analysis/analysis.worker.js', import.meta.url));
+            this.analysisWorker = worker;
+            const finish = (settle, value) => {
+                worker.terminate();
+                if (this.analysisWorker === worker) this.analysisWorker = null;
+                settle(value);
+            };
+            worker.onmessage = (event) => {
+                if (event.data.error) finish(reject, new Error(event.data.error));
+                else finish(resolve, event.data.result);
+            };
+            worker.onerror = (event) => finish(reject, new Error(event.message || 'Analysis worker failed'));
+            worker.postMessage({ channels, sampleRate: buffer.sampleRate }, channels.map((c) => c.buffer));
+        });
+    }
+
+    setAnalysisStatus(status) {
+        this.analysisStatus = status;
+        if (this.onAnalysis) this.onAnalysis(status, this.analysis);
+    }
+
+    // Resolves once the current track's analysis has finished (null if it failed)
+    analysisReady() {
+        return this.analysisPromise ?? Promise.resolve(null);
     }
 
     play() {
@@ -170,8 +255,27 @@ export default class AudioManager {
         this.audioElement.currentTime = timeSeconds;
     }
 
+    // Playback position in seconds. Some browsers only move the media
+    // element's clock every few tens of milliseconds; between those steps
+    // this carries on from the last one so readings don't stutter.
+    playhead() {
+        const time = this.audioElement.currentTime;
+        const seenAt = performance.now();
+        if (time !== this.clockTime) {
+            this.clockTime = time;
+            this.clockSeenAt = seenAt;
+        }
+        return time + Math.min(0.25, (seenAt - this.clockSeenAt) / 1000);
+    }
+
     update(now = Date.now()) {
-        if (!this.isPlaying || !this.analyser) return;
+        if (!this.isPlaying) return;
+
+        if (this.analysis) {
+            this.updateAt(this.playhead(), now);
+            return;
+        }
+        if (!this.analyser) return;
 
         // Get frequency data
         this.analyser.getByteFrequencyData(this.dataArray);
@@ -180,11 +284,45 @@ export default class AudioManager {
         this._processSpectrum(now);
     }
 
-    // Offline export: same processing as update(), fed from decoded samples
-    // at a simulated time instead of from the live analysers
-    updateOffline(offlineAnalyser, timeSeconds, now) {
-        offlineAnalyser.analyse(timeSeconds, this.dataArray, this.beatData);
-        this._processSpectrum(now);
+    // Read the analysis at `timeSeconds` of the track. Used by update() with
+    // the playback position and by the offline exporter with a simulated one.
+    // Hits and beats passed since the previous call fire their callbacks.
+    updateAt(timeSeconds, now) {
+        const analysis = this.analysis;
+        if (!analysis) return;
+
+        const frame = analysis.sample(timeSeconds, this.frame);
+        this.smoothedBass = frame.bass;
+        this.smoothedMid = frame.mid;
+        this.smoothedHigh = frame.high;
+        this.smoothedAvg = frame.avg;
+
+        const beat = this.beat;
+        beat.isBeat = false;
+        beat.bpm = analysis.bpm;
+
+        // After a seek (or on the first reading) there is no "since last time"
+        const last = this.lastAnalysisTime;
+        if (last === null || Math.abs(timeSeconds - last) > 0.5) {
+            this.lastAnalysisTime = timeSeconds;
+            return;
+        }
+        if (timeSeconds <= last) return;
+        this.lastAnalysisTime = timeSeconds;
+
+        const kick = analysis.strongestBetween(analysis.kickTimes, analysis.kickStrengths, last, timeSeconds);
+        if (kick >= 0) {
+            beat.isBeat = true;
+            beat.strength = 1 + kick; // 1..2, a typical kick ~1.5
+            beat.lastBeatTime = now;
+            this.beatCallbacks.forEach(cb => cb(beat.strength, beat.bpm));
+        }
+
+        // Without a steady tempo there's no grid; count kicks as beats instead
+        const gridBeats = analysis.beatTimes.length
+            ? analysis.countBetween(analysis.beatTimes, last, timeSeconds)
+            : (kick >= 0 ? 1 : 0);
+        for (let i = 0; i < gridBeats; i++) this.gridBeatCallbacks.forEach(cb => cb());
     }
 
     _processSpectrum(now) {
@@ -208,12 +346,19 @@ export default class AudioManager {
         }
     }
 
+    // kick / snare / hat / bands come from the track analysis and read 0 /
+    // null while only the live analysers are available
     getAudioData() {
+        const fromAnalysis = this.analysis ? this.frame : null;
         return {
             bass: this.smoothedBass,
             mid: this.smoothedMid,
             high: this.smoothedHigh,
-            avg: this.smoothedAvg
+            avg: this.smoothedAvg,
+            kick: fromAnalysis ? fromAnalysis.kick : 0,
+            snare: fromAnalysis ? fromAnalysis.snare : 0,
+            hat: fromAnalysis ? fromAnalysis.hat : 0,
+            bands: fromAnalysis ? fromAnalysis.bands : null
         };
     }
 
@@ -225,6 +370,7 @@ export default class AudioManager {
         this.beat.intervals = [];
         this.beat.lastBeatTime = 0;
         this.beat.isBeat = false;
+        this.lastAnalysisTime = null;
     }
 
     // Full decoded track for the offline exporter
@@ -274,6 +420,7 @@ export default class AudioManager {
             }
 
             this.beatCallbacks.forEach(cb => cb(beat.strength, beat.bpm));
+            this.gridBeatCallbacks.forEach(cb => cb());
         }
     }
 

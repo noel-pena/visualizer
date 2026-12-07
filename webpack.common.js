@@ -9,7 +9,8 @@ module.exports = {
   output: {
     path: path.resolve(__dirname, 'dist'),
     clean: true,
-    filename: './js/app.js',
+    filename: './js/[name].js', // the entry is named "app" -> js/app.js
+    chunkFilename: './js/[name].js', // the analysis worker -> js/analysis-worker.js
   },
   module: {
     rules: [

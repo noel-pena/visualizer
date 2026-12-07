@@ -431,8 +431,26 @@ export class UIController {
     const bpmDisplay = document.getElementById('bpm-display');
     if (audioManager && (beatDot || bpmDisplay)) {
       let dotTimeout = null;
+      // The track's tempo, loudness and peak arrive once, when its analysis
+      // finishes; until then the readout follows the live beat detector
+      const tempoReadout = bpmDisplay?.parentElement;
+      audioManager.onAnalysis = (status, analysis) => {
+        if (!bpmDisplay) return;
+        if (status === 'ready') {
+          bpmDisplay.textContent = analysis.bpm > 0 ? `${Math.round(analysis.bpm)} BPM` : '— BPM';
+          const details = [];
+          if (analysis.bpm > 0) details.push(`${analysis.bpm.toFixed(1)} BPM`);
+          if (analysis.loudness !== null) details.push(`${analysis.loudness.toFixed(1)} LUFS`);
+          if (Number.isFinite(analysis.peakDb)) details.push(`peak ${analysis.peakDb.toFixed(1)} dB`);
+          if (tempoReadout) tempoReadout.title = details.join(' · ') || 'Detected tempo';
+        } else {
+          bpmDisplay.textContent = status === 'running' ? '… BPM' : '— BPM';
+          if (tempoReadout) tempoReadout.title = 'Detected tempo';
+        }
+      };
+
       audioManager.beatCallbacks.push((strength, bpm) => {
-        if (bpmDisplay && bpm > 0) bpmDisplay.textContent = `≈${bpm} BPM`;
+        if (bpmDisplay && bpm > 0 && audioManager.analysisStatus !== 'ready') bpmDisplay.textContent = `≈${bpm} BPM`;
         if (beatDot) {
           beatDot.classList.remove('bg-lr-accent/30');
           beatDot.classList.add('bg-lr-accent');

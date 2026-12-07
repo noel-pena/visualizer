@@ -65,7 +65,8 @@ export class EffectController {
 
       if (audioData && routing && routing.band('glitchTrigger') !== 'off') {
         const beat = this.app.audioManager?.beat;
-        if (routing.band('glitchTrigger') === 'bass' && beat) {
+        const band = routing.band('glitchTrigger');
+        if ((band === 'bass' || band === 'kick') && beat) {
           // Adaptive: fire on detected kicks. Sensitivity scales how strong a
           // kick (instant/average ratio) must be — 1 catches typical kicks,
           // lower values only the biggest hits, higher values every beat.
