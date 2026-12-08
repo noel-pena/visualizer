@@ -1,5 +1,7 @@
 import { TrackAnalysis } from './analysis/TrackAnalysis.js';
 
+const DECODE_RATE = 48000;
+
 export default class AudioManager {
     constructor() {
         this.audioContext = null;
@@ -69,15 +71,61 @@ export default class AudioManager {
         this.clockSeenAt = 0;
     }
 
+    // The track plays as a plain media element, which every browser handles
+    // without fuss. It is only sent through Web Audio (see route()) when
+    // something needs the samples as they play: recording, or the live
+    // analysers when the whole-track analysis failed.
     init() {
-        if (this.audioContext) return;
+        if (this.audioElement) return;
 
         // iOS mutes Web Audio when the ring/silent switch is on unless the
         // page declares itself a media-playback session (Safari 16.4+)
         if (navigator.audioSession) {
             navigator.audioSession.type = 'playback';
         }
+
+        this.createElement();
+    }
+
+    createElement() {
+        // Create audio element
+        this.audioElement = new Audio();
+        this.audioElement.crossOrigin = "anonymous";
         
+        // Hook up audio element events
+        this.audioElement.addEventListener('play', () => {
+            this.isPlaying = true;
+            this.wakeOutput();
+            if (this.onPlay) this.onPlay();
+        });
+
+        this.audioElement.addEventListener('pause', () => {
+            this.isPlaying = false;
+            if (this.onPause) this.onPause();
+        });
+
+        this.audioElement.addEventListener('timeupdate', () => {
+            this.currentTime = this.audioElement.currentTime;
+            if (this.onTimeUpdate) this.onTimeUpdate(this.currentTime, this.duration);
+        });
+
+        this.audioElement.addEventListener('loadedmetadata', () => {
+            this.duration = this.audioElement.duration;
+            this.isLoaded = true;
+            if (this.onLoaded) this.onLoaded();
+        });
+
+        this.audioElement.addEventListener('ended', () => {
+            this.isPlaying = false;
+            if (this.onEnded) this.onEnded();
+        });
+    }
+
+    // Send the track through Web Audio from now on. Can't be undone for this
+    // element, so it's left until something needs it.
+    route() {
+        if (this.audioContext) return;
+
         // Create context
         this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
         
@@ -103,40 +151,6 @@ export default class AudioManager {
         // Create stream destination for recording
         this.streamDestination = this.audioContext.createMediaStreamDestination();
 
-        // Create audio element
-        this.audioElement = new Audio();
-        this.audioElement.crossOrigin = "anonymous";
-        
-        // Hook up audio element events
-        this.audioElement.addEventListener('play', () => {
-            this.isPlaying = true;
-            if (this.audioContext.state === 'suspended') {
-                this.audioContext.resume();
-            }
-            if (this.onPlay) this.onPlay();
-        });
-
-        this.audioElement.addEventListener('pause', () => {
-            this.isPlaying = false;
-            if (this.onPause) this.onPause();
-        });
-
-        this.audioElement.addEventListener('timeupdate', () => {
-            this.currentTime = this.audioElement.currentTime;
-            if (this.onTimeUpdate) this.onTimeUpdate(this.currentTime, this.duration);
-        });
-
-        this.audioElement.addEventListener('loadedmetadata', () => {
-            this.duration = this.audioElement.duration;
-            this.isLoaded = true;
-            if (this.onLoaded) this.onLoaded();
-        });
-
-        this.audioElement.addEventListener('ended', () => {
-            this.isPlaying = false;
-            if (this.onEnded) this.onEnded();
-        });
-
         // Connect nodes
         this.sourceNode = this.audioContext.createMediaElementSource(this.audioElement);
 
@@ -151,6 +165,12 @@ export default class AudioManager {
         
         // Analyser -> Stream Destination (For Recording)
         this.analyser.connect(this.streamDestination);
+
+        // If the output stops while the track is playing, start it again
+        this.audioContext.addEventListener('statechange', () => {
+            if (this.isPlaying) this.wakeOutput();
+        });
+        this.wakeOutput();
     }
 
     loadFromFile(file) {
@@ -190,6 +210,7 @@ export default class AudioManager {
             (e) => {
                 if (job !== this.analysisJob) return null;
                 console.warn('Track analysis failed; using live analysis instead:', e);
+                this.route();
                 this.setAnalysisStatus('failed');
                 return null;
             }
@@ -198,7 +219,7 @@ export default class AudioManager {
     }
 
     async runAnalysis(file, job) {
-        const buffer = await this.audioContext.decodeAudioData(await file.arrayBuffer());
+        const buffer = await this.decode(file);
         if (job !== this.analysisJob) return null;
 
         // Copies, handed over to the worker rather than shared with it
@@ -222,6 +243,12 @@ export default class AudioManager {
         });
     }
 
+    // Decoded on a context of its own, which never plays anything
+    async decode(file) {
+        const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        return new Offline(1, 1, DECODE_RATE).decodeAudioData(await file.arrayBuffer());
+    }
+
     setAnalysisStatus(status) {
         this.analysisStatus = status;
         if (this.onAnalysis) this.onAnalysis(status, this.analysis);
@@ -232,8 +259,21 @@ export default class AudioManager {
         return this.analysisPromise ?? Promise.resolve(null);
     }
 
+    // Once routed, the element plays through the audio context, so a context
+    // that isn't running means a moving playhead and no sound. Browsers start it
+    // suspended until the user acts, and Safari also parks it as
+    // 'interrupted'.
+    wakeOutput() {
+        const state = this.audioContext?.state;
+        if (!state || state === 'running' || state === 'closed') return;
+        this.audioContext.resume().catch((e) => console.warn('Could not start audio output:', e));
+    }
+
     play() {
         if (!this.isLoaded) return;
+        // Here as well as on the element's play event: this is still inside
+        // the click, which is when Safari allows it
+        this.wakeOutput();
         this.audioElement.play();
     }
 
@@ -389,7 +429,7 @@ export default class AudioManager {
     // Full decoded track for the offline exporter
     async decodeFile() {
         if (!this.file) throw new Error('No track loaded');
-        return this.audioContext.decodeAudioData(await this.file.arrayBuffer());
+        return this.decode(this.file);
     }
 
     // Adaptive kick detection: a beat is an instant bass spike well above the
@@ -463,7 +503,10 @@ export default class AudioManager {
         return this.smoothedAvg;
     }
 
+    // The playing track as a stream, for recording
     getStream() {
-        return this.streamDestination ? this.streamDestination.stream : null;
+        if (!this.audioElement) return null;
+        this.route();
+        return this.streamDestination.stream;
     }
 }
