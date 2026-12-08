@@ -1,7 +1,7 @@
 import '../css/tailwind.css';
 import { Renderer } from './modules/Renderer.js';
 import { PostProcessor } from './modules/PostProcessor.js';
-import { MeshManager } from './modules/MeshManager.js';
+import { LookManager } from './modules/LookManager.js';
 import { EffectController } from './modules/EffectController.js';
 import { Recorder } from './modules/Recorder.js';
 import { Exporter } from './modules/Exporter.js';
@@ -15,7 +15,7 @@ class GlitchVisualizer {
   constructor() {
     this.rendererManager = new Renderer(this);
     this.postProcessor = new PostProcessor(this);
-    this.meshManager = new MeshManager(this);
+    this.lookManager = new LookManager(this);
     this.effectController = new EffectController(this);
     this.recorder = new Recorder(this);
     this.exporter = new Exporter(this);
@@ -30,8 +30,8 @@ class GlitchVisualizer {
     // Initialize components in logical order: renderer first, then others that depend on it
     this.rendererManager.init();
     this.postProcessor.init();
-    this.colorPalette.init(); // before meshManager so initial materials get the palette
-    this.meshManager.init();
+    this.colorPalette.init(); // before lookManager so initial materials get the palette
+    this.lookManager.init();
     this.effectController.init();
     this.recorder.init();
     this.audioRouting.init();

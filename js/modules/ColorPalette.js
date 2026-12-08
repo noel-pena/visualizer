@@ -35,7 +35,7 @@ export class ColorPalette {
     modeEl?.addEventListener('change', (e) => { this.mode = e.target.value; });
     primaryEl?.addEventListener('input', (e) => {
       this.primary.set(e.target.value);
-      this.app.meshManager?.applyPaletteToMaterials();
+      this.app.lookManager?.applyPalette();
     });
     secondaryEl?.addEventListener('input', (e) => { this.secondary.set(e.target.value); });
     bgEl?.addEventListener('input', (e) => {

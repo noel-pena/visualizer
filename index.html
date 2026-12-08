@@ -265,9 +265,6 @@
         <div class="lr-section-body">
         <div class="mb-3">
           <select id="scene-mode-select" class="w-full bg-lr-field border border-lr-line rounded py-2 px-3 text-sm focus:outline-none focus:border-lr-accent font-semibold text-white">
-            <option value="Shapes">Floating Shapes</option>
-            <option value="Synthwave">Synthwave Terrain</option>
-            <option value="Particles">Particle Swarm</option>
           </select>
         </div>
       </div>
@@ -307,7 +304,7 @@
             </label>
           </div>
         </div>
-        <p id="holographic-color-hint" class="text-[11px] text-lr-faint mt-2">Holographic shapes make their own rainbow. To pick a shape color, set Material to Wireframe or Solid.</p>
+        <p id="look-color-hint" class="text-[11px] text-lr-faint mt-2"></p>
       </div>
       </details>
 
@@ -350,93 +347,10 @@
       </div>
       </details>
 
-      <!-- Geometry (Only for Shapes Mode) -->
-      <details id="geometry-section" class="lr-section">
-        <summary>Geometry (Shapes)</summary>
-        <div class="lr-section-body">
-        
-        <div class="mb-3">
-          <label class="block text-xs text-lr-dim mb-1">Shape</label>
-          <select id="shape-select" class="w-full bg-lr-field border border-lr-line rounded py-1.5 px-3 text-sm focus:outline-none focus:border-lr-accent">
-            <option value="Sphere">Icosahedron</option>
-            <option value="Box">Box</option>
-            <option value="Torus">Torus</option>
-            <option value="Cone">Cone</option>
-            <option value="TorusKnot">Torus Knot</option>
-            <option value="Dodecahedron">Dodecahedron</option>
-            <option value="Octahedron">Octahedron</option>
-            <option value="Tetrahedron">Tetrahedron</option>
-            <option value="Cylinder">Cylinder</option>
-          </select>
-        </div>
-
-        <div class="mb-3">
-          <label class="block text-xs text-lr-dim mb-1">Material</label>
-          <select id="material-select" class="w-full bg-lr-field border border-lr-line rounded py-1.5 px-3 text-sm focus:outline-none focus:border-lr-accent">
-            <option value="Hue">Holographic</option>
-            <option value="Monochrome">Wireframe</option>
-            <option value="Lit">Solid</option>
-          </select>
-        </div>
-
-        <label class="flex items-center justify-between mb-3 cursor-pointer" id="smooth-surface-row">
-          <span class="text-sm">Smooth Surface (Fill)</span>
-          <div class="relative">
-            <input type="checkbox" id="smooth-surface-toggle" class="sr-only peer">
-            <div class="w-11 h-6 bg-lr-button rounded-full peer-checked:bg-lr-accent transition-colors"></div>
-            <div class="absolute left-1 top-1 w-4 h-4 bg-white rounded-full transition-transform peer-checked:translate-x-5"></div>
-          </div>
-        </label>
-
-        <div class="mb-3" id="detail-control">
-          <label class="flex justify-between text-xs text-lr-dim mb-1">
-            <span>Detail</span>
-          </label>
-          <input type="range" id="detail-slider" min="0" max="5" step="1" value="3">
-        </div>
-
-        <div class="mb-3" id="box-segments-control" style="display:none">
-          <label class="flex justify-between text-xs text-lr-dim mb-1">
-            <span>Segments</span>
-          </label>
-          <input type="range" id="box-segments-slider" min="1" max="10" step="1" value="1">
-        </div>
-
-        <div class="mb-3" id="torus-controls" style="display:none">
-          <label class="flex justify-between text-xs text-lr-dim mb-1">
-            <span>Radial Segments</span>
-          </label>
-          <input type="range" id="torus-radial-slider" min="3" max="32" step="1" value="16">
-          <label class="flex justify-between text-xs text-lr-dim mb-1 mt-2">
-            <span>Tubular Segments</span>
-          </label>
-          <input type="range" id="torus-tubular-slider" min="8" max="200" step="1" value="100">
-        </div>
-
-        <div class="mb-3" id="cone-segments-control" style="display:none">
-          <label class="flex justify-between text-xs text-lr-dim mb-1">
-            <span>Radial Segments</span>
-          </label>
-          <input type="range" id="cone-segments-slider" min="3" max="64" step="1" value="32">
-        </div>
-
-        <div class="mb-3">
-          <label class="flex justify-between text-xs text-lr-dim mb-1">
-            <span>Shape Count</span>
-            <span id="shape-count-value">1</span>
-          </label>
-          <input type="range" id="shape-count-slider" min="1" max="50" step="1" value="1">
-        </div>
-
-        <div class="mb-3" id="layout-row">
-          <label class="block text-xs text-lr-dim mb-1">Shape Layout</label>
-          <select id="layout-select" class="w-full bg-lr-field border border-lr-line rounded py-1.5 px-3 text-sm focus:outline-none focus:border-lr-accent">
-            <option value="Nested">Nested / Concentric</option>
-            <option value="Radial">Radial Ring</option>
-            <option value="Linear">Linear Stack</option>
-          </select>
-        </div>
-      </div>
+      <!-- Settings of the current look (filled in by LookManager) -->
+      <details id="look-settings-section" class="lr-section">
+        <summary>Settings</summary>
+        <div class="lr-section-body" id="look-settings"></div>
       </details>
 
       <!-- Effects -->

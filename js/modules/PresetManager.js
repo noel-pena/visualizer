@@ -1,37 +1,37 @@
 const STORAGE_KEY = 'visualizer-presets-v1';
 
-// Every preset-managed control, grouped by how it's read/applied.
-// Apply order matters: scene mode first so geometry controls land on the right scene.
+// The preset-managed controls that are part of the page, grouped by how
+// they're read/applied. The look and its settings are saved alongside them by
+// LookManager, under the look's own keys.
 const SELECTS = [
-  'scene-mode-select', 'shape-select', 'material-select', 'layout-select', 'color-mode-select',
+  'color-mode-select',
   'route-scale-band', 'route-rotation-band', 'route-hue-band',
   'route-glitch-band', 'route-bloom-band', 'route-kaleido-band',
 ];
 const CHECKBOXES = [
-  'auto-rotate-toggle', 'auto-camera-toggle', 'smooth-surface-toggle',
+  'auto-rotate-toggle', 'auto-camera-toggle',
   'bloom-toggle', 'sobel-toggle', 'halftone-toggle', 'pulse-effects-toggle',
   'random-glitch-toggle', 'afterimage-toggle', 'kaleidoscope-toggle',
   'ascii-toggle', 'dot-screen-toggle',
 ];
 const RANGES = [
-  'rotation-slider', 'scale-slider', 'detail-slider', 'box-segments-slider',
-  'torus-radial-slider', 'torus-tubular-slider', 'cone-segments-slider',
-  'shape-count-slider', 'afterimage-damp-slider', 'film-noise-slider',
+  'rotation-slider', 'scale-slider', 'afterimage-damp-slider', 'film-noise-slider',
   'route-scale-amount', 'route-rotation-amount', 'route-hue-amount',
   'route-glitch-amount', 'route-bloom-amount', 'route-kaleido-amount',
   // color inputs behave like ranges: value + 'input' event
   'primary-color-input', 'secondary-color-input', 'background-color-input',
 ];
 
+// A preset that names a look resets that look's settings to their defaults
+// before applying its own, so only the differences are listed below. The
+// shape keys are the pre-v2 names; LookManager still reads them.
 const DEFAULTS = {
-  'scene-mode-select': 'Shapes', 'shape-select': 'Sphere', 'material-select': 'Hue', 'layout-select': 'Nested',
-  'auto-rotate-toggle': true, 'auto-camera-toggle': false, 'smooth-surface-toggle': false,
+  'scene-mode-select': 'Shapes',
+  'auto-rotate-toggle': true, 'auto-camera-toggle': false,
   'bloom-toggle': true, 'sobel-toggle': false, 'halftone-toggle': false, 'pulse-effects-toggle': true,
   'random-glitch-toggle': false, 'afterimage-toggle': true, 'kaleidoscope-toggle': false,
   'ascii-toggle': false, 'dot-screen-toggle': false,
-  'rotation-slider': 0.005, 'scale-slider': 1, 'detail-slider': 3, 'box-segments-slider': 1,
-  'torus-radial-slider': 16, 'torus-tubular-slider': 100, 'cone-segments-slider': 32,
-  'shape-count-slider': 1, 'afterimage-damp-slider': 0.9, 'film-noise-slider': 0.2,
+  'rotation-slider': 0.005, 'scale-slider': 1, 'afterimage-damp-slider': 0.9, 'film-noise-slider': 0.2,
   'route-scale-band': 'bass', 'route-rotation-band': 'high', 'route-hue-band': 'mid',
   'route-glitch-band': 'bass', 'route-bloom-band': 'off', 'route-kaleido-band': 'off',
   'route-scale-amount': 1, 'route-rotation-amount': 1, 'route-hue-amount': 1,
@@ -145,7 +145,7 @@ export class PresetManager {
   // --- State capture & apply -------------------------------------------------
 
   getState() {
-    const state = {};
+    const state = { ...this.app.lookManager.getState() };
     const read = (id, prop) => {
       const el = document.getElementById(id);
       if (el) state[id] = prop === 'checked' ? el.checked : el.value;
@@ -156,9 +156,12 @@ export class PresetManager {
     return state;
   }
 
-  // Applies by driving the real DOM controls and firing their events, so all
-  // existing UIController wiring (rebuilds, pass toggles, visibility) just works.
+  // The look goes first, in one rebuild. Everything else is applied by driving
+  // the real DOM controls and firing their events, so all existing
+  // UIController wiring (pass toggles, visibility) just works.
   applyState(state) {
+    this.app.lookManager.applyState(state);
+
     const apply = (id, isCheckbox, eventName) => {
       if (!(id in state)) return;
       const el = document.getElementById(id);
@@ -256,23 +259,11 @@ export class PresetManager {
 
   // --- Randomizer ------------------------------------------------------------
 
-  // Full random look. Curated rather than uniform: bias toward Shapes scenes,
+  // Full random look. Curated rather than uniform: looks weight themselves,
   // at most a couple of full-screen stylizer passes at once.
   randomState() {
-    const state = { ...DEFAULTS };
-
-    state['scene-mode-select'] = pick(['Shapes', 'Shapes', 'Shapes', 'Synthwave', 'Particles']);
-    state['shape-select'] = pick(['Sphere', 'Box', 'Torus', 'Cone', 'TorusKnot', 'Dodecahedron', 'Octahedron', 'Tetrahedron', 'Cylinder']);
-    state['material-select'] = pick(['Hue', 'Hue', 'Monochrome', 'Lit']);
-    state['smooth-surface-toggle'] = Math.random() < 0.35;
-    state['layout-select'] = pick(['Nested', 'Radial', 'Linear']);
-    state['shape-count-slider'] = pick([1, 1, 1, 2, 3, 5, 8, 12, 20]);
-
-    state['detail-slider'] = pick([1, 2, 3, 4]);
-    state['box-segments-slider'] = pick([1, 1, 2, 4, 8]);
-    state['torus-radial-slider'] = pick([4, 8, 16, 24]);
-    state['torus-tubular-slider'] = pick([16, 40, 100, 160]);
-    state['cone-segments-slider'] = pick([4, 8, 16, 32, 48]);
+    // Each look randomizes its own settings
+    const state = { ...DEFAULTS, ...this.app.lookManager.randomState() };
 
     state['rotation-slider'] = rand(0.002, 0.025).toFixed(3);
     state['scale-slider'] = rand(0.6, 1.6).toFixed(1);

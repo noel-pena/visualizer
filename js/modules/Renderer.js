@@ -212,9 +212,9 @@ export class Renderer {
       this.app.effectController.update(now, audioData);
     }
 
-    // 2. Update mesh rotations
-    if (this.app.meshManager) {
-      this.app.meshManager.update(this.app.effectController?.rotationSpeed || 0.005, audioData, now);
+    // 2. Advance the current look
+    if (this.app.lookManager) {
+      this.app.lookManager.update(this.app.effectController?.rotationSpeed || 0.005, audioData, now);
     }
   }
 }

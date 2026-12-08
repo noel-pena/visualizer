@@ -12,10 +12,9 @@ export class UIController {
   }
 
   // Hide controls that can't affect the current look (e.g. shape color while
-  // the Holographic material is on, layout with a single shape), so every
-  // control on screen does something when touched.
+  // the Holographic material is on), so every control on screen does
+  // something when touched. Looks hide their own settings the same way.
   setupContextualControls() {
-    const value = (id) => document.getElementById(id)?.value;
     const isOn = (id) => !!document.getElementById(id)?.checked;
     const show = (id, visible) => {
       const el = document.getElementById(id);
@@ -23,26 +22,22 @@ export class UIController {
     };
 
     const update = () => {
-      const isShapes = value('scene-mode-select') === 'Shapes';
-      const material = value('material-select');
-      const isPalette = value('color-mode-select') === 'palette';
-
-      // Colors: Holographic shapes ignore the palette; terrain/particles only
-      // use Primary/Secondary in palette mode
-      show('color-mode-row', !isShapes);
-      show('primary-color-row', isShapes ? material !== 'Hue' : isPalette);
-      show('secondary-color-row', !isShapes && isPalette);
-      show('holographic-color-hint', isShapes && material === 'Hue');
-
-      // Geometry
-      show('smooth-surface-row', material !== 'Monochrome'); // wireframe has no surface
-      show('layout-row', parseInt(value('shape-count-slider')) > 1);
+      // Colors and hue routing: each look says which of them it responds to
+      const uses = this.app.lookManager.colorUse();
+      show('color-mode-row', uses.colorMode);
+      show('primary-color-row', uses.primary);
+      show('secondary-color-row', uses.secondary);
+      show('route-hue-row', uses.hueRouting);
+      const hint = document.getElementById('look-color-hint');
+      if (hint) {
+        hint.textContent = uses.hint;
+        hint.style.display = uses.hint ? '' : 'none';
+      }
 
       // Effects
       show('afterimage-damp-row', isOn('afterimage-toggle'));
 
       // Audio routing targets whose effect is switched off
-      show('route-hue-row', !isShapes || material === 'Hue');
       show('route-glitch-row', isOn('pulse-effects-toggle'));
       show('route-bloom-row', isOn('bloom-toggle'));
       show('route-kaleido-row', isOn('kaleidoscope-toggle'));
@@ -53,6 +48,7 @@ export class UIController {
     if (content) {
       content.addEventListener('change', update);
       content.addEventListener('input', update);
+      content.addEventListener('lookchange', update); // a preset changed the look
     }
     update();
   }
@@ -91,23 +87,7 @@ export class UIController {
   }
 
   setupEventListeners() {
-    const { rendererManager, meshManager, effectController, postProcessor, recorder, audioManager } = this.app;
-
-    // --- Scene Mode ---
-    const sceneModeSelect = document.getElementById('scene-mode-select');
-    const geometrySection = document.getElementById('geometry-section');
-    if (sceneModeSelect) {
-      sceneModeSelect.addEventListener('change', (e) => {
-        const mode = e.target.value;
-        if (meshManager) {
-          meshManager.setSceneMode(mode);
-        }
-        // Hide shape options if not in Shapes mode
-        if (geometrySection) {
-          geometrySection.style.display = mode === 'Shapes' ? 'block' : 'none';
-        }
-      });
-    }
+    const { rendererManager, lookManager, effectController, postProcessor, recorder, audioManager } = this.app;
 
     // --- Background image ---
     const backgroundImageInput = document.getElementById('background-image-input');
@@ -157,92 +137,7 @@ export class UIController {
     const scaleSlider = document.getElementById('scale-slider');
     if (scaleSlider) {
       scaleSlider.addEventListener('input', (e) => {
-        if (meshManager) meshManager.baseScale = parseFloat(e.target.value);
-      });
-    }
-
-    // --- Geometry ---
-    // Show only the detail sliders relevant to the selected shape
-    const updateGeometryControls = (shape) => {
-      const show = (id, visible) => {
-        const el = document.getElementById(id);
-        if (el) el.style.display = visible ? 'block' : 'none';
-      };
-      show('detail-control', shape === 'Sphere');
-      show('box-segments-control', shape === 'Box');
-      show('torus-controls', shape === 'Torus' || shape === 'TorusKnot');
-      show('cone-segments-control', shape === 'Cone' || shape === 'Cylinder');
-    };
-
-    const shapeSelect = document.getElementById('shape-select');
-    if (shapeSelect) {
-      updateGeometryControls(shapeSelect.value);
-      shapeSelect.addEventListener('change', (e) => {
-        if (meshManager) {
-          meshManager.currentShape = e.target.value;
-          meshManager.updateMeshInstances();
-        }
-        updateGeometryControls(e.target.value);
-      });
-    }
-
-    // Detail / segment sliders — each sets its MeshManager property and rebuilds
-    const wireGeometrySlider = (id, prop) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.addEventListener('input', (e) => {
-        if (meshManager) {
-          meshManager[prop] = parseInt(e.target.value);
-          meshManager.updateMeshInstances();
-        }
-      });
-    };
-    wireGeometrySlider('detail-slider', 'sphereDetail');
-    wireGeometrySlider('box-segments-slider', 'boxSegments');
-    wireGeometrySlider('torus-radial-slider', 'torusRadialSeg');
-    wireGeometrySlider('torus-tubular-slider', 'torusTubularSeg');
-    wireGeometrySlider('cone-segments-slider', 'coneRadialSeg');
-
-    const smoothSurfaceToggle = document.getElementById('smooth-surface-toggle');
-    if (smoothSurfaceToggle) {
-      smoothSurfaceToggle.addEventListener('change', (e) => {
-        if (meshManager) {
-          meshManager.isSmoothSurface = e.target.checked;
-          meshManager.updateMeshInstances();
-        }
-      });
-    }
-
-    const materialSelect = document.getElementById('material-select');
-    if (materialSelect) {
-      materialSelect.addEventListener('change', (e) => {
-        if (meshManager) {
-          meshManager.materialMode = e.target.value;
-          meshManager.updateMeshInstances();
-        }
-      });
-    }
-
-    const shapeCountSlider = document.getElementById('shape-count-slider');
-    const shapeCountValue = document.getElementById('shape-count-value');
-    if (shapeCountSlider) {
-      shapeCountSlider.addEventListener('input', (e) => {
-        const count = parseInt(e.target.value);
-        if (shapeCountValue) shapeCountValue.textContent = count;
-        if (meshManager) {
-          meshManager.shapeCount = count;
-          meshManager.updateMeshInstances();
-        }
-      });
-    }
-
-    const layoutSelect = document.getElementById('layout-select');
-    if (layoutSelect) {
-      layoutSelect.addEventListener('change', (e) => {
-        if (meshManager) {
-          meshManager.layoutMode = e.target.value;
-          meshManager.updateMeshInstances();
-        }
+        if (lookManager) lookManager.baseScale = parseFloat(e.target.value);
       });
     }
 
