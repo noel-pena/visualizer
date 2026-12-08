@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { LOOKS } from './looks/index.js';
 import { LOOK_KEY, coerce, defaultValues, fromState, migrateState, toState } from './looks/params.js';
 
+const CAMERA_DISTANCE = 5; // where EffectController keeps the camera
+
 const SELECT_CLASS = 'w-full bg-lr-field border border-lr-line rounded py-1.5 px-3 text-sm focus:outline-none focus:border-lr-accent';
 
 // Owns the looks (see looks/index.js): which one is showing, its settings,
@@ -22,7 +24,7 @@ export class LookManager {
     this.container = null; // where the settings controls go
     this.controls = []; // { param, row, input, valueLabel }
 
-    this.frame = { now: 0, audio: null, rotationSpeed: 0, baseScale: 1, scale: 0, rotation: 0, hue: 0 };
+    this.frame = { now: 0, audio: null, view: { width: 1, height: 1 }, rotationSpeed: 0, baseScale: 1, scale: 0, rotation: 0, hue: 0 };
 
     LOOKS.forEach((look) => this.register(look));
   }
@@ -87,12 +89,20 @@ export class LookManager {
     this.instance = this.look.create({ group: this.group, params: this.params, palette: this.app.colorPalette });
   }
 
-  update(rotationSpeed, audioData, now = Date.now()) {
+  // `audioData` is the playing track (null when nothing is playing) and
+  // drives everything that pulses. `stillData` is the paused moment, which
+  // looks may draw but which doesn't pulse anything.
+  update(rotationSpeed, audioData, now = Date.now(), stillData = null) {
     if (!this.instance) return;
     const routing = this.app.audioRouting;
     const frame = this.frame;
     frame.now = now;
-    frame.audio = audioData;
+    frame.audio = audioData ?? stillData;
+
+    // The area visible at the origin from the camera's usual distance
+    const camera = this.app.rendererManager.camera;
+    frame.view.height = 2 * CAMERA_DISTANCE * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    frame.view.width = frame.view.height * camera.aspect;
     frame.rotationSpeed = rotationSpeed;
     frame.baseScale = this.baseScale;
     frame.scale = routing ? routing.value('scalePulse', audioData) : 0;
@@ -109,14 +119,17 @@ export class LookManager {
     return !!this.instance?.tallOrbit;
   }
 
-  // Which of the color controls the current look responds to
-  colorUse() {
+  // Which of the shared controls the current look responds to
+  controlUse() {
+    const rotates = this.look.rotates ?? true;
     return {
       colorMode: true,
       primary: true,
       secondary: true,
       hueRouting: true,
       hint: '',
+      rotation: typeof rotates === 'function' ? rotates(this.params) : rotates,
+      needsTrack: !!this.look.needsTrack,
       ...this.look.colors?.(this.params, this.app.colorPalette),
     };
   }

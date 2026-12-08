@@ -22,8 +22,11 @@ export class UIController {
     };
 
     const update = () => {
-      // Colors and hue routing: each look says which of them it responds to
-      const uses = this.app.lookManager.colorUse();
+      // Colors, rotation and hue routing: each look says which it responds to
+      const uses = this.app.lookManager.controlUse();
+      show('look-track-hint', uses.needsTrack && !this.app.audioManager?.file);
+      show('auto-rotate-row', uses.rotation);
+      show('rotation-speed-row', uses.rotation);
       show('color-mode-row', uses.colorMode);
       show('primary-color-row', uses.primary);
       show('secondary-color-row', uses.secondary);
@@ -42,6 +45,8 @@ export class UIController {
       show('route-bloom-row', isOn('bloom-toggle'));
       show('route-kaleido-row', isOn('kaleidoscope-toggle'));
     };
+
+    this.refreshContextualControls = update;
 
     // Presets/randomize/auto-pilot dispatch bubbling events, so this catches them too
     const content = document.getElementById('sidebar-content');
@@ -259,6 +264,7 @@ export class UIController {
         const file = e.target.files[0];
         if (file) {
           audioManager.loadFromFile(file);
+          this.refreshContextualControls?.();
           trackNameDisplay.textContent = file.name.substring(0, 20) + (file.name.length > 20 ? '...' : '');
           playPauseBtn.disabled = false;
         }

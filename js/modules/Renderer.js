@@ -242,7 +242,10 @@ export class Renderer {
       audioData = this.app.audioManager.getAudioData();
     }
 
-    this.step(now, audioData);
+    // While paused nothing pulses, but looks that draw the sound keep
+    // showing the moment under the playhead
+    const stillData = audioData ? null : this.app.audioManager?.stillData();
+    this.step(now, audioData, stillData);
 
     // 3. Render post-processing passes
     if (this.app.postProcessor) {
@@ -252,7 +255,7 @@ export class Renderer {
 
   // Advance the scene by one frame of motion. Shared by the live loop and the
   // offline exporter, which calls it with a simulated clock.
-  step(now, audioData) {
+  step(now, audioData, stillData = null) {
     // 1. Update effects (BPM pulse, auto camera, auto rotation)
     if (this.app.effectController) {
       this.app.effectController.update(now, audioData);
@@ -260,7 +263,7 @@ export class Renderer {
 
     // 2. Advance the current look
     if (this.app.lookManager) {
-      this.app.lookManager.update(this.app.effectController?.rotationSpeed || 0.005, audioData, now);
+      this.app.lookManager.update(this.app.effectController?.rotationSpeed || 0.005, audioData, now, stillData);
     }
   }
 }

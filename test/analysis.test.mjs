@@ -157,6 +157,84 @@ test('a sine lands in the right band at the right level', () => {
   assert.ok(Math.abs(frame[loudest] - 0.9) < 0.02, `level was ${frame[loudest]}`);
 });
 
+test('bands jump up at once and fall back gradually', () => {
+  // One second of tone, then silence
+  const samples = new Float32Array(SAMPLE_RATE * 3);
+  for (let i = 0; i < SAMPLE_RATE; i++) samples[i] = 0.5 * Math.sin((2 * Math.PI * 1000 * i) / SAMPLE_RATE);
+  const result = analyseTrack([samples], SAMPLE_RATE);
+  const band = result.bandEdges.findIndex((edge, b) => edge <= 1000 && result.bandEdges[b + 1] > 1000);
+  const at = (seconds) => result.bands[Math.round(seconds * FRAME_RATE) * result.bandCount + band];
+  assert.ok(at(0.5) > 0.85);
+  assert.ok(at(1.2) < at(0.5) - 0.05 && at(1.2) > 0.5, `0.2 s after the tone: ${at(1.2)}`);
+  assert.ok(at(2.8) < 0.05, `long after: ${at(2.8)}`);
+});
+
+test('the spectrum is scaled to the track and resampled to any width', () => {
+  for (const gain of [1, 0.05]) { // a loud master and one 26 dB quieter
+    const loop = drumLoop(120, 20);
+    for (const channel of loop.channels) for (let i = 0; i < channel.length; i++) channel[i] *= gain;
+    const analysis = new TrackAnalysis(analyseTrack(loop.channels, SAMPLE_RATE));
+
+    let peak = 0;
+    for (const width of [8, 48, 96]) {
+      const out = new Float32Array(width);
+      for (let t = 2; t < 6; t += 1 / 30) {
+        analysis.spectrumAt(t, out);
+        for (const v of out) {
+          assert.ok(v >= 0 && v <= 1);
+          peak = Math.max(peak, v);
+        }
+      }
+    }
+    assert.ok(peak > 0.95, `gain ${gain}: peaked at ${peak}`);
+  }
+
+  // In relief, a steady tone is flat ground and only a hit stands out
+  const steady = new Float32Array(SAMPLE_RATE * 10);
+  for (let i = 0; i < steady.length; i++) {
+    const burst = i > SAMPLE_RATE * 6 && i < SAMPLE_RATE * 6.2 ? 0.6 : 0;
+    steady[i] = (0.1 + burst) * Math.sin((2 * Math.PI * 1000 * i) / SAMPLE_RATE);
+  }
+  const held = new TrackAnalysis(analyseTrack([steady], SAMPLE_RATE));
+  const peakOf = (time, relief) => Math.max(...held.spectrumAt(time, new Float32Array(48), relief));
+  assert.ok(peakOf(3, false) > 0.5, 'a held tone fills the plain spectrum');
+  assert.ok(peakOf(3, true) < 0.1, `a held tone is flat in relief: ${peakOf(3, true)}`);
+  assert.ok(peakOf(6.1, true) > 0.75, `the burst stands out in relief: ${peakOf(6.1, true)}`);
+
+  // Silence stays at the bottom rather than being stretched up
+  const silent = new TrackAnalysis(analyseTrack([new Float32Array(SAMPLE_RATE * 2)], SAMPLE_RATE));
+  assert.ok(Math.max(...silent.spectrumAt(1, new Float32Array(24))) === 0);
+});
+
+test('the waveform is kept small and read steadily', () => {
+  const length = SAMPLE_RATE * 4;
+  const sine = Float32Array.from({ length }, (_, i) => 0.2 * Math.sin((2 * Math.PI * 220 * i) / SAMPLE_RATE));
+  const analysis = new TrackAnalysis(analyseTrack([sine], SAMPLE_RATE));
+
+  assert.ok(analysis.wave instanceof Int16Array);
+  assert.ok(analysis.wave.length < length / 3);
+  assert.ok(Math.abs(analysis.waveRate - 11025) < 1);
+
+  // Scaled to the track's peak: a quiet tone still swings the full range
+  const out = new Float32Array(256);
+  analysis.waveAt(2, 0.04, out);
+  assert.ok(Math.max(...out) > 0.95 && Math.min(...out) < -0.95);
+
+  // 40 ms of 220 Hz is 8.8 cycles
+  let crossings = 0;
+  for (let i = 1; i < out.length; i++) if (out[i - 1] < 0 && out[i] >= 0) crossings++;
+  assert.ok(crossings >= 8 && crossings <= 9, `${crossings} cycles`);
+
+  // Steady: a moment later the picture starts at the same point of the wave
+  const later = analysis.waveAt(2.0137, 0.04, new Float32Array(256));
+  assert.ok(Math.abs(out[0]) < 0.15 && Math.abs(later[0]) < 0.15, `starts at ${out[0]} and ${later[0]}`);
+  assert.ok(out[3] > out[0] && later[3] > later[0]);
+
+  // Off either end of the track reads as silence
+  assert.deepEqual([...analysis.waveAt(-5, 0.04, new Float32Array(4))], [0, 0, 0, 0]);
+  assert.deepEqual([...analysis.waveAt(99, 0.04, new Float32Array(4))], [0, 0, 0, 0]);
+});
+
 test('TrackAnalysis reads levels and hits by time', () => {
   const loop = drumLoop(120, 20);
   const analysis = new TrackAnalysis(analyseTrack(loop.channels, SAMPLE_RATE));

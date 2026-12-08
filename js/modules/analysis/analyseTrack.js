@@ -7,6 +7,32 @@ import { integratedLoudness } from './loudness.js';
 // Analysis frames per second. Matches the rate the scenes are stepped at.
 export const FRAME_RATE = 60;
 
+// The waveform is kept for the oscilloscope at about this rate, as 16-bit
+// samples: a few megabytes for a whole song instead of a hundred
+const WAVE_RATE = 11025;
+
+// A sorted sample of every `stride`th value from `from`
+function sortedSample(values, from, stride, count) {
+  const step = Math.max(1, Math.floor(count / 2000));
+  const sample = [];
+  for (let i = 0; i < count; i += step) sample.push(values[from + i * stride]);
+  return sample.sort((a, b) => a - b);
+}
+const fractionOf = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0;
+
+// Mono waveform at a reduced rate, scaled so the track's peak is full scale
+function reduceWave(mono, sampleRate, peak) {
+  const factor = Math.max(1, Math.round(sampleRate / WAVE_RATE));
+  const wave = new Int16Array(Math.floor(mono.length / factor));
+  const scale = peak > 0 ? 32767 / (peak * factor) : 0;
+  for (let i = 0; i < wave.length; i++) {
+    let sum = 0;
+    for (let k = 0; k < factor; k++) sum += mono[i * factor + k];
+    wave[i] = Math.max(-32767, Math.min(32767, Math.round(sum * scale)));
+  }
+  return { wave, waveRate: sampleRate / factor };
+}
+
 // Work through a whole track once. Everything the visuals react to comes out
 // of this, indexed by time, so the preview and an export read the same
 // numbers and the same track always draws the same picture.
@@ -41,8 +67,25 @@ export function analyseTrack(channels, sampleRate) {
     for (let i = 0; i < length; i++) mono[i] *= scale;
   }
 
+  let monoPeak = 0;
+  for (let i = 0; i < length; i++) {
+    const v = Math.abs(mono[i]);
+    if (v > monoPeak) monoPeak = v;
+  }
+  const { wave, waveRate } = reduceWave(mono, sampleRate, monoPeak);
+
   const levels = computeLevels(mono, sampleRate, FRAME_RATE, frameCount);
   const { bands, bandEdges, flux } = computeSpectrum(mono, sampleRate, FRAME_RATE, frameCount);
+
+  // How loud each band gets in this track, so a quiet master or a dull mix
+  // still fills the picture (see TrackAnalysis.spectrumAt)
+  const bandCeilings = new Float32Array(BAND_COUNT);
+  const bandMedians = new Float32Array(BAND_COUNT);
+  for (let b = 0; b < BAND_COUNT; b++) {
+    const sorted = sortedSample(bands, b, BAND_COUNT, frameCount);
+    bandCeilings[b] = fractionOf(sorted, 0.95);
+    bandMedians[b] = fractionOf(sorted, 0.5);
+  }
 
   const kick = pickOnsets(flux.kick, FRAME_RATE, { minGapSeconds: 0.12, decaySeconds: 0.12 });
   // A kick's click reaches into the snare's range, so a snare has to stand
@@ -62,6 +105,11 @@ export function analyseTrack(channels, sampleRate) {
     bandCount: BAND_COUNT,
     bands, // frameCount x bandCount (0..1, 1 = full scale)
     bandEdges, // bandCount + 1 frequencies in Hz
+    bandCeilings, // per band, the level it reaches in this track
+    bandMedians, // per band, the level it usually sits at
+
+    wave, // mono waveform, 16-bit, peak at full scale
+    waveRate, // its samples per second
 
     kick: kick.envelope, // per frame, 0..1
     kickTimes: kick.times,

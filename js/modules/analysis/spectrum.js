@@ -1,10 +1,13 @@
 import { FFT } from './fft.js';
 
 const FFT_SIZE = 2048;
-export const BAND_COUNT = 16;
+export const BAND_COUNT = 48;
 const BAND_LOW_HZ = 30;
 const BAND_HIGH_HZ = 16000;
 const BAND_FLOOR_DB = -60; // band value 0; a full-scale sine is 1
+// Bands jump up at once and fall back at this rate, like a meter's needle,
+// so a bar or a ridge holds a hit long enough to be seen
+const BAND_FALL_PER_SECOND = 0.7;
 
 // Where each drum's attack shows up. These are frequency ranges, not source
 // separation: a bass note can read as a kick and a vocal consonant as a hat.
@@ -17,7 +20,9 @@ const ONSET_RANGES_HZ = {
 
 // One pass over the track with a 2048-point FFT centred on each frame.
 // Returns the band spectrum per frame and, per onset range, how much the
-// spectrum rose since the previous frame ("spectral flux").
+// spectrum rose since the previous frame ("spectral flux"). `bandEdges` are
+// the frequencies the bands really cover: at the low end a band can't be
+// narrower than one FFT bin, so the lowest few are spaced evenly.
 export function computeSpectrum(mono, sampleRate, frameRate, frameCount) {
   const fft = new FFT(FFT_SIZE);
   const half = FFT_SIZE / 2;
@@ -35,10 +40,11 @@ export function computeSpectrum(mono, sampleRate, frameRate, frameCount) {
   const bandEdges = new Float32Array(BAND_COUNT + 1);
   const bandBins = new Uint16Array(BAND_COUNT + 1);
   for (let b = 0; b <= BAND_COUNT; b++) {
-    bandEdges[b] = BAND_LOW_HZ * Math.pow(top / BAND_LOW_HZ, b / BAND_COUNT);
-    const bin = toBin(bandEdges[b]);
+    const bin = toBin(BAND_LOW_HZ * Math.pow(top / BAND_LOW_HZ, b / BAND_COUNT));
     bandBins[b] = b === 0 ? bin : Math.min(nyquistBin + 1, Math.max(bandBins[b - 1] + 1, bin));
+    bandEdges[b] = (bandBins[b] - 0.5) * binHz;
   }
+  const fall = BAND_FALL_PER_SECOND / frameRate;
 
   const ranges = Object.entries(ONSET_RANGES_HZ).map(([name, [lo, hi]]) => {
     const from = toBin(lo);
@@ -75,7 +81,8 @@ export function computeSpectrum(mono, sampleRate, frameRate, frameCount) {
       let sum = 0;
       for (let k = bandBins[b]; k < bandBins[b + 1]; k++) sum += power[k];
       const db = 10 * Math.log10(sum / HANN_SPREAD + 1e-12);
-      bands[o + b] = Math.min(1, Math.max(0, 1 - db / BAND_FLOOR_DB));
+      const level = Math.min(1, Math.max(0, 1 - db / BAND_FLOOR_DB));
+      bands[o + b] = frame > 0 ? Math.max(level, bands[o - BAND_COUNT + b] - fall) : level;
     }
 
     if (frame > 0) {

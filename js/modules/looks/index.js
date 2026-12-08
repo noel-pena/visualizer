@@ -1,6 +1,10 @@
 import Shapes from './Shapes.js';
 import Synthwave from './Synthwave.js';
 import Particles from './Particles.js';
+import Spectrum from './Spectrum.js';
+import Scope from './Scope.js';
+import Ridges from './Ridges.js';
+import Rings from './Rings.js';
 
 // Every look the app offers, in menu order. To add one, write a module like
 // the ones above and list it here; its settings, presets and randomizing
@@ -12,18 +16,27 @@ import Particles from './Particles.js';
 //   params        its settings (see params.js)
 //   create(ctx)   builds it. ctx = { group, params, palette }: add objects to
 //                 `group`, read settings from `params`. Returns an object with
-//                   update(frame)   once per step; frame = { now, audio,
+//                   update(frame)   once per step; frame = { now, audio, view,
 //                                   rotationSpeed, baseScale, scale, rotation,
-//                                   hue } where the last three are the routed
-//                                   audio bands and `audio` holds every band,
-//                                   hit envelope and the spectrum (or null
-//                                   when nothing is playing)
+//                                   hue }. scale/rotation/hue are the routed
+//                                   audio bands. `view` is the visible area at
+//                                   the look's origin, { width, height } in
+//                                   scene units, for fitting to the frame.
+//                                   `audio` holds every band and hit envelope,
+//                                   plus `analysis` and `time` for reading the
+//                                   spectrum and waveform (see TrackAnalysis);
+//                                   it is null when no track is loaded, and
+//                                   holds the paused moment while paused
 //                   dispose()       free GPU resources
 //                   applyPalette()  optional: the primary color changed
 //                   tallOrbit       optional: auto-camera should also bob
+//   needsTrack    optional: true if it draws the sound itself, so shows
+//                 nothing much until a track is loaded
 //   colors(params, palette)  optional: which color controls it uses
+//   rotates       optional: false (or a function of params returning false)
+//                 if Auto-Rotate and Rotation Speed don't affect it
 //   randomize({ pick, rand }) optional: random settings for Randomize
 //   randomWeight  optional: how often Randomize picks it (default 1)
 //
 // Changing a setting rebuilds the look, so create() can read params once.
-export const LOOKS = [Shapes, Synthwave, Particles];
+export const LOOKS = [Shapes, Synthwave, Particles, Spectrum, Scope, Ridges, Rings];

@@ -49,6 +49,11 @@ const FACTORY_PRESETS = {
   'Synthwave Drive': { ...DEFAULTS, 'scene-mode-select': 'Synthwave', 'film-noise-slider': 0.35, 'rotation-slider': 0.008, 'color-mode-select': 'palette', 'primary-color-input': '#ff2d95', 'secondary-color-input': '#00e5ff', 'background-color-input': '#12032e' },
   'Galaxy Dust': { ...DEFAULTS, 'scene-mode-select': 'Particles', 'afterimage-damp-slider': 0.95, 'rotation-slider': 0.015, 'route-bloom-band': 'bass', 'color-mode-select': 'palette', 'primary-color-input': '#7dd3fc', 'secondary-color-input': '#f0abfc', 'background-color-input': '#020617' },
   'Retro Terminal': { ...DEFAULTS, 'ascii-toggle': true, 'shape-select': 'Box', 'material-select': 'Monochrome', 'random-glitch-toggle': true },
+  'Spectrum Wall': { ...DEFAULTS, 'scene-mode-select': 'Spectrum', 'look-Spectrum-bars': 64, 'afterimage-toggle': false, 'film-noise-slider': 0.1, 'color-mode-select': 'palette', 'primary-color-input': '#22d3ee', 'secondary-color-input': '#e879f9', 'background-color-input': '#050510' },
+  'Halo Meter': { ...DEFAULTS, 'scene-mode-select': 'Spectrum', 'look-Spectrum-shape': 'Radial', 'look-Spectrum-bars': 96, 'rotation-slider': 0.003, 'afterimage-damp-slider': 0.8, 'route-bloom-band': 'kick' },
+  'Scope Trace': { ...DEFAULTS, 'scene-mode-select': 'Scope', 'look-Scope-span': 50, 'afterimage-damp-slider': 0.72, 'film-noise-slider': 0.15, 'color-mode-select': 'palette', 'primary-color-input': '#a7f3d0', 'secondary-color-input': '#34d399', 'background-color-input': '#03100b' },
+  'Ridgeline': { ...DEFAULTS, 'scene-mode-select': 'Ridges', 'afterimage-toggle': false, 'film-noise-slider': 0.25, 'color-mode-select': 'palette', 'primary-color-input': '#ffffff', 'secondary-color-input': '#9ca3af', 'background-color-input': '#000000' },
+  'Pulse Rings': { ...DEFAULTS, 'scene-mode-select': 'Rings', 'look-Rings-rings': 8, 'rotation-slider': 0.004, 'afterimage-damp-slider': 0.88, 'route-bloom-band': 'kick', 'color-mode-select': 'palette', 'primary-color-input': '#fb7185', 'secondary-color-input': '#fbbf24', 'background-color-input': '#0c0407' },
   'Newsprint Ring': { ...DEFAULTS, 'dot-screen-toggle': true, 'material-select': 'Lit', 'smooth-surface-toggle': true, 'shape-select': 'Dodecahedron', 'shape-count-slider': 8, 'layout-select': 'Radial', 'auto-camera-toggle': true },
 };
 

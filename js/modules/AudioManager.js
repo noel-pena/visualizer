@@ -62,7 +62,7 @@ export default class AudioManager {
         this.analysisPromise = null;
         this.analysisWorker = null;
         this.lastAnalysisTime = null; // track time of the previous reading
-        this.frame = { bass: 0, mid: 0, high: 0, avg: 0, kick: 0, snare: 0, hat: 0, bands: null };
+        this.frame = { bass: 0, mid: 0, high: 0, avg: 0, kick: 0, snare: 0, hat: 0, bands: null, time: 0 };
 
         // The media element's clock, and when it last moved (see playhead())
         this.clockTime = 0;
@@ -346,8 +346,10 @@ export default class AudioManager {
         }
     }
 
-    // kick / snare / hat / bands come from the track analysis and read 0 /
-    // null while only the live analysers are available
+    // kick / snare / hat / bands / time / analysis come from the track analysis
+    // and read 0 / null while only the live analysers are available. Looks
+    // that draw the sound read the spectrum and waveform from `analysis` at
+    // `time` (see TrackAnalysis).
     getAudioData() {
         const fromAnalysis = this.analysis ? this.frame : null;
         return {
@@ -358,8 +360,19 @@ export default class AudioManager {
             kick: fromAnalysis ? fromAnalysis.kick : 0,
             snare: fromAnalysis ? fromAnalysis.snare : 0,
             hat: fromAnalysis ? fromAnalysis.hat : 0,
-            bands: fromAnalysis ? fromAnalysis.bands : null
+            bands: fromAnalysis ? fromAnalysis.bands : null,
+            time: fromAnalysis ? fromAnalysis.time : 0,
+            analysis: this.analysis
         };
+    }
+
+    // The track as it stands at the playhead while paused, so looks that draw
+    // the sound hold their picture instead of going blank. Null while playing
+    // (use update() + getAudioData()) or when there's nothing analysed.
+    stillData() {
+        if (this.isPlaying || !this.analysis || !this.isLoaded) return null;
+        this.analysis.sample(this.audioElement.currentTime, this.frame);
+        return this.getAudioData();
     }
 
     // Clear smoothing and beat history. The exporter runs on a simulated
