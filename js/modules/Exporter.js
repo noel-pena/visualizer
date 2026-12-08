@@ -113,7 +113,9 @@ export class Exporter {
     if (!loop && !livePhoto && !audioManager?.file) throw new ExportError('Load a track first.');
 
     const canvas = rendererManager.renderer.domElement;
-    let { width, height } = canvas;
+    // The output size; the canvas is only that large once full resolution is held, below
+    let width = rendererManager.renderWidth;
+    let height = rendererManager.renderHeight;
     let fps = window.matchMedia('(pointer: coarse)').matches ? 30 : 60;
     let codec = 'avc';
     if (livePhoto) {
@@ -139,6 +141,7 @@ export class Exporter {
     this.isExporting = true;
     this.cancelRequested = false;
     rendererManager.isExporting = true; // pause the live render loop
+    const releaseFullResolution = rendererManager.holdFullResolution();
     audioManager.pause();
     recorder.acquireWakeLock();
 
@@ -283,6 +286,7 @@ export class Exporter {
       effectController.resetTransientState();
       audioManager.resetAnalysis();
       recorder.releaseWakeLock();
+      releaseFullResolution();
       rendererManager.isExporting = false;
       this.isExporting = false;
     }

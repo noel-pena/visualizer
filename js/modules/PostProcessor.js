@@ -12,7 +12,12 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { SobelOperatorShader } from 'three/examples/jsm/shaders/SobelOperatorShader.js';
 import { HalftonePass } from 'three/examples/jsm/postprocessing/HalftonePass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
 import * as THREE from 'three';
+
+// Pixel-sized effects are tuned for a frame this many pixels on its short side
+const REFERENCE_SHORT_SIDE = 1080;
 
 const RetroPixelShader = {
   uniforms: {
@@ -81,6 +86,11 @@ export class PostProcessor {
     const camera = this.app.rendererManager.camera;
 
     this.composer = new EffectComposer(renderer);
+    // Sizes are given in exact pixels (see setSize). Left alone, the composer
+    // multiplies them by the screen's pixel ratio as it was at startup, which
+    // made a phone draw nine times the pixels asked for.
+    this.composer.setPixelRatio(1);
+    this.copyQuad = new FullScreenQuad(new THREE.ShaderMaterial(CopyShader));
 
     // RenderPass must clear with alpha 0
     const renderPass = new RenderPass(scene, camera);
@@ -145,7 +155,8 @@ export class PostProcessor {
     const dotScreenToggle = document.getElementById('dot-screen-toggle');
     this.dotScreenPass.enabled = dotScreenToggle ? dotScreenToggle.checked : false;
     const dotScreenSlider = document.getElementById('dot-screen-scale-slider');
-    this.dotScreenPass.uniforms['scale'].value = dotScreenSlider ? parseFloat(dotScreenSlider.value) : 1.0;
+    this.dotScreenScale = dotScreenSlider ? parseFloat(dotScreenSlider.value) : 1.0;
+    this.dotScreenPass.uniforms['scale'].value = this.dotScreenScale;
     this.composer.addPass(this.dotScreenPass);
 
     // Film Pass (Should be near the end so grain is crisp)
@@ -169,25 +180,46 @@ export class PostProcessor {
     this.composer.addPass(this.smaaPass);
   }
 
-  setSize(width, height, canvasWidth, canvasHeight) {
-    if (this.composer) {
-      this.composer.setSize(width, height);
+  // The canvas is `width` x `height`; the passes run in a buffer of
+  // `bufferWidth` x `bufferHeight` and are scaled down onto it.
+  //
+  // Effects measured in pixels (pixel blocks, halftone dots, glow reach, edge
+  // width) are given the frame as if it were 1080 on its short side, so they
+  // cover the same share of the picture at every size.
+  setSize(width, height, bufferWidth = width, bufferHeight = height) {
+    if (!this.composer) return;
+
+    // Resizing empties the afterimage pass's buffers, which would cut the
+    // trails off for a moment (and out of a saved image altogether). Keep
+    // the old trail and stretch it into the new buffer.
+    const afterimage = this.afterimagePass;
+    const renderer = this.app.rendererManager.renderer;
+    const trail = afterimage.enabled ? afterimage.textureOld : null;
+    if (trail) afterimage.textureOld = trail.clone();
+
+    this.composer.setSize(bufferWidth, bufferHeight);
+
+    if (trail) {
+      const target = renderer.getRenderTarget();
+      this.copyQuad.material.uniforms['tDiffuse'].value = trail.texture;
+      renderer.setRenderTarget(afterimage.textureOld);
+      this.copyQuad.render(renderer);
+      renderer.setRenderTarget(target);
+      trail.dispose();
     }
-    if (this.smaaPass) {
-      this.smaaPass.setSize(canvasWidth, canvasHeight);
-    }
-    if (this.asciiPass) {
-      this.asciiPass.uniforms['resolution'].value.set(width, height);
-    }
-    if (this.bloomPass) {
-      this.bloomPass.setSize(width * this.bloomScale, height * this.bloomScale);
-    }
-    if (this.sobelPass) {
-      this.sobelPass.uniforms['resolution'].value.set(canvasWidth, canvasHeight);
-    }
-    if (this.halftonePass) {
-      this.halftonePass.setSize(width, height);
-    }
+
+    const bufferShort = Math.min(bufferWidth, bufferHeight);
+    const referenceWidth = (bufferWidth / bufferShort) * REFERENCE_SHORT_SIDE;
+    const referenceHeight = (bufferHeight / bufferShort) * REFERENCE_SHORT_SIDE;
+
+    this.smaaPass.setSize(width, height);
+    this.sobelPass.uniforms['resolution'].value.set(referenceWidth, referenceHeight);
+    this.asciiPass.uniforms['resolution'].value.set(referenceWidth, referenceHeight);
+    this.halftonePass.setSize(referenceWidth, referenceHeight);
+    this.bloomPass.setSize(referenceWidth * this.bloomScale, referenceHeight * this.bloomScale);
+    // The dot screen counts buffer pixels itself; its pattern was tuned on a
+    // buffer twice the reference size
+    this.dotScreenPass.uniforms['scale'].value = this.dotScreenScale * ((REFERENCE_SHORT_SIDE * 2) / bufferShort);
   }
 
   // `delta` (seconds) is only passed by the offline exporter; live rendering

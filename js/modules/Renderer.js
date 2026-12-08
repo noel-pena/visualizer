@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+import { frameSizes } from './frameSizes.mjs';
+
 export class Renderer {
   constructor(app) {
     this.app = app;
@@ -18,6 +20,15 @@ export class Renderer {
 
     // The offline exporter drives frames itself while this is set
     this.isExporting = false;
+
+    // Output size (renderWidth x renderHeight) is what gets exported; the
+    // canvas itself is only that large while something holds full resolution
+    this.cssWidth = 0;
+    this.cssHeight = 0;
+    this.fullResolutionHolds = 0;
+    this.bufferOutput = null;
+    this.bufferWidth = 0;
+    this.bufferHeight = 0;
   }
 
   init() {
@@ -133,35 +144,70 @@ export class Renderer {
   updateSizes(renderW, renderH, cssW, cssH) {
     this.currentWidth = renderW;
     this.currentHeight = renderH;
+    this.cssWidth = cssW;
+    this.cssHeight = cssH;
 
     this.camera.aspect = renderW / renderH;
     this.camera.updateProjectionMatrix();
 
     this.updateCameraOffset();
-
-    // Set the internal render size (number of pixels). Skipped when only the
-    // on-screen size changed (rotating the phone, opening the controls):
-    // resizing clears the canvas and every effect buffer, which would put a
-    // blank frame into a recording or export.
-    const canvas = this.renderer.domElement;
-    if (canvas.width !== renderW || canvas.height !== renderH || !this.hasSizedBuffers) {
-      this.hasSizedBuffers = true;
-
-      // We set pixel ratio to 1 because we are manually defining the exact pixel count.
-      this.renderer.setPixelRatio(1);
-      this.renderer.setSize(renderW, renderH, false); // false means don't update CSS style
-
-      if (this.app.postProcessor) {
-        this.app.postProcessor.setSize(renderW, renderH, renderW, renderH);
-      }
-    }
+    this.updateBuffer();
 
     // Set the CSS display size
+    const canvas = this.renderer.domElement;
     canvas.style.width = `${cssW}px`;
     canvas.style.height = `${cssH}px`;
 
     // A background image is cropped to the frame's aspect ratio
     this.app.colorPalette?.fitBackgroundImage();
+  }
+
+  // Draw at the full output size until the returned function is called.
+  // Exports, recordings and saved images hold this; the preview alone doesn't.
+  holdFullResolution() {
+    this.fullResolutionHolds++;
+    this.updateBuffer();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.fullResolutionHolds--;
+      this.updateBuffer();
+    };
+  }
+
+  // Set the number of pixels actually drawn. Resizing reallocates every
+  // effect buffer, so it's skipped whenever the current size will do.
+  updateBuffer() {
+    if (!this.renderWidth || !this.cssWidth) return;
+    const canvas = this.renderer.domElement;
+    const output = `${this.renderWidth}x${this.renderHeight}`;
+    const isFull = this.fullResolutionHolds > 0;
+    const { canvas: [width, height], buffer: [bufferWidth, bufferHeight] } = frameSizes({
+      outputWidth: this.renderWidth,
+      outputHeight: this.renderHeight,
+      cssWidth: this.cssWidth,
+      cssHeight: this.cssHeight,
+      pixelRatio: window.devicePixelRatio || 1,
+      isFull,
+    });
+
+    const sameOutput = this.bufferOutput === output;
+    const isExact = sameOutput && canvas.width === width && canvas.height === height && this.bufferWidth === bufferWidth;
+    // The preview keeps buffers that are big enough and not wastefully big,
+    // so opening the controls or rotating the phone doesn't reallocate
+    const within = (have, need) => have >= need && have <= need * 1.3;
+    const fits = sameOutput && !isFull && within(canvas.width, width) && within(this.bufferWidth, bufferWidth);
+    if (isExact || fits) return;
+
+    this.bufferOutput = output;
+    this.bufferWidth = bufferWidth;
+    this.bufferHeight = bufferHeight;
+
+    // Pixel ratio 1: these are exact pixel counts, not CSS sizes
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false); // false: leave the CSS size alone
+    this.app.postProcessor?.setSize(width, height, bufferWidth, bufferHeight);
   }
 
   updateCameraOffset() {

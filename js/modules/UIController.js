@@ -502,19 +502,20 @@ export class UIController {
       return { startTime: position, duration: parseFloat(lengthSelect.value) };
     };
     const updateHint = () => {
-      const canvas = this.app.rendererManager.renderer.domElement;
+      const { renderWidth, renderHeight } = this.app.rendererManager;
+      const size = `${renderWidth}×${renderHeight}`;
       const { startTime, duration, loop, livePhoto } = getRange();
       loopStyleRow.classList.toggle('hidden', !loop && !livePhoto);
       if (livePhoto) {
-        setupHint.textContent = `Photo + video pair for the iPhone Lock Screen · ${canvas.width}×${canvas.height}`;
+        setupHint.textContent = `Photo + video pair for the iPhone Lock Screen · ${size}`;
         return;
       }
       if (loop) {
-        setupHint.textContent = `Repeats seamlessly · no audio · ${canvas.width}×${canvas.height}`;
+        setupHint.textContent = `Repeats seamlessly · no audio · ${size}`;
         return;
       }
       const end = Math.min(audioManager.duration, startTime + (duration ?? Infinity));
-      setupHint.textContent = `${formatTime(startTime)} – ${formatTime(end)} · ${canvas.width}×${canvas.height}`
+      setupHint.textContent = `${formatTime(startTime)} – ${formatTime(end)} · ${size}`
         + (duration ? ' · starts at the playhead' : '');
     };
     lengthSelect.addEventListener('change', updateHint);

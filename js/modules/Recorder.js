@@ -10,6 +10,7 @@ export class Recorder {
     this.isRecording = false;
     this.wakeLock = null;
     this.wantsWakeLock = false; // true while a recording or export is running
+    this.releaseFullResolution = null; // set while recording
 
     // UI hooks — set by UIController so the recorder never touches the DOM
     this.onStopCallback = null;
@@ -32,6 +33,8 @@ export class Recorder {
 
     this.isRecording = true;
     this.recordedChunks = [];
+    // The canvas is what gets recorded, so it has to be at the output size
+    this.releaseFullResolution = this.app.rendererManager.holdFullResolution();
 
     // Capture the visible WebGL canvas directly. The background is part of the
     // scene, so no compositing is needed — and Safari stops delivering frames
@@ -125,6 +128,8 @@ export class Recorder {
   // Shared teardown for every stop path (manual, song end, error)
   finishRecording() {
     this.isRecording = false;
+    this.releaseFullResolution?.();
+    this.releaseFullResolution = null;
     if (this.videoStream) {
       this.videoStream.getVideoTracks().forEach(track => track.stop());
       this.videoStream = null;
@@ -221,14 +226,19 @@ export class Recorder {
     if (!renderer || !postProcessor) return;
 
     const canvas = renderer.domElement;
-    const orientation = canvas.height > canvas.width ? 'portrait' : canvas.height === canvas.width ? 'square' : 'landscape';
+    const { renderWidth, renderHeight } = this.app.rendererManager;
+    const orientation = renderHeight > renderWidth ? 'portrait' : renderHeight === renderWidth ? 'square' : 'landscape';
 
+    // Saved at the output size, whatever size the preview is drawn at
+    const release = this.app.rendererManager.holdFullResolution();
     try {
       postProcessor.render(); // Fresh render — the background is part of the scene
       canvas.toBlob((blob) => {
+        release();
         if (blob) this.deliverFile(blob, `glitch-visualizer-${orientation}.png`);
       }, 'image/png');
     } catch (e) {
+      release();
       console.error("Error saving image:", e);
     }
   }
