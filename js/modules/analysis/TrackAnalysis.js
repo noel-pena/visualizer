@@ -1,6 +1,7 @@
 // How far below a band's ceiling the bottom of the picture sits (of the 0..1
 // band scale, which spans 60 dB)
 const SPECTRUM_RANGE = 0.45;
+const SPECTROGRAM_RANGE = 0.65;
 // A band that never gets loud is measured against the loudest band instead,
 // less this much, so near-silence isn't stretched to full height
 const QUIET_BAND_ALLOWANCE = 0.3;
@@ -52,6 +53,25 @@ export class TrackAnalysis {
     return out;
   }
 
+  // One column of a spectrogram: the spectrum at the moment `time` as
+  // `out.length` values in 0..1, lows first, with no fall after a hit and a
+  // wider range than spectrumAt so quiet detail shows. Zero outside the track.
+  spectrogramAt(time, out) {
+    if (time < 0 || time > this.duration) return out.fill(0);
+    const { bandsInstant, bandCount, bandTops } = this;
+    const o = Math.min(this.frameCount - 1, Math.round(time * this.frameRate)) * bandCount;
+    const band = (b) => Math.min(1, Math.max(0, 1 - (bandTops[b] - bandsInstant[o + b] / 255) / SPECTROGRAM_RANGE));
+
+    const last = out.length - 1;
+    for (let n = 0; n <= last; n++) {
+      const at = last ? (n / last) * (bandCount - 1) : 0;
+      const b = Math.floor(at);
+      const t = at - b;
+      out[n] = t ? band(b) * (1 - t) + band(b + 1) * t : band(b);
+    }
+    return out;
+  }
+
   // `out.length` samples of the waveform (-1..1) covering `span` seconds
   // around `time`. With `steady`, the window starts where the wave crosses
   // zero going up, so a held note stands still instead of sliding sideways.
@@ -80,6 +100,47 @@ export class TrackAnalysis {
       }
       const t = at - k;
       out[n] = (wave[k] * (1 - t) + wave[k + 1] * t) / 32767;
+    }
+    return out;
+  }
+
+  // The stereo picture over `span` seconds up to `time`: what left and right
+  // share into `mid` and what differs into `side` (left = mid + side, right =
+  // mid - side), on the waveform's scale. A mono track has no side.
+  stereoAt(time, span, mid, side) {
+    const { wave, waveRate } = this;
+    const start = (time - span) * waveRate;
+    const step = (span * waveRate) / mid.length;
+    for (let n = 0; n < mid.length; n++) {
+      const at = start + n * step;
+      const k = Math.floor(at);
+      if (k < 0 || k + 1 >= wave.length) {
+        mid[n] = side[n] = 0;
+        continue;
+      }
+      const t = at - k;
+      mid[n] = (wave[k] * (1 - t) + wave[k + 1] * t) / 32767;
+      side[n] = this.side ? (this.side[k] * (1 - t) + this.side[k + 1] * t) / 32767 : 0;
+    }
+  }
+
+  // Level meter readings at `time`, each 0..1 from 60 dB down to full scale:
+  // out[0..1] left and right level, out[2..3] left and right peak, out[4..5]
+  // the highest each peak has been in the last `holdSeconds`.
+  metersAt(time, out, holdSeconds = 1.5) {
+    const { meters, frameCount, frameRate } = this;
+    if (time < 0 || time > this.duration + 1) return out.fill(0);
+    const position = Math.min(frameCount - 1, time * frameRate);
+    const i = Math.floor(position);
+    const j = Math.min(frameCount - 1, i + 1);
+    const f = position - i;
+    for (let n = 0; n < 4; n++) out[n] = meters[i * 4 + n] * (1 - f) + meters[j * 4 + n] * f;
+
+    out[4] = out[2];
+    out[5] = out[3];
+    for (let k = Math.max(0, i - Math.round(holdSeconds * frameRate)); k <= i; k++) {
+      if (meters[k * 4 + 2] > out[4]) out[4] = meters[k * 4 + 2];
+      if (meters[k * 4 + 3] > out[5]) out[5] = meters[k * 4 + 3];
     }
     return out;
   }

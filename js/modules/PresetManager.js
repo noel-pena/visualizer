@@ -54,6 +54,9 @@ const FACTORY_PRESETS = {
   'Scope Trace': { ...DEFAULTS, 'scene-mode-select': 'Scope', 'look-Scope-span': 50, 'afterimage-damp-slider': 0.72, 'film-noise-slider': 0.15, 'color-mode-select': 'palette', 'primary-color-input': '#a7f3d0', 'secondary-color-input': '#34d399', 'background-color-input': '#03100b' },
   'Ridgeline': { ...DEFAULTS, 'scene-mode-select': 'Ridges', 'afterimage-toggle': false, 'film-noise-slider': 0.25, 'color-mode-select': 'palette', 'primary-color-input': '#ffffff', 'secondary-color-input': '#9ca3af', 'background-color-input': '#000000' },
   'Pulse Rings': { ...DEFAULTS, 'scene-mode-select': 'Rings', 'look-Rings-rings': 8, 'rotation-slider': 0.004, 'afterimage-damp-slider': 0.88, 'route-bloom-band': 'kick', 'color-mode-select': 'palette', 'primary-color-input': '#fb7185', 'secondary-color-input': '#fbbf24', 'background-color-input': '#0c0407' },
+  'Heat Map': { ...DEFAULTS, 'scene-mode-select': 'Spectrogram', 'afterimage-toggle': false, 'bloom-toggle': false, 'film-noise-slider': 0.12, 'color-mode-select': 'palette', 'primary-color-input': '#7c3aed', 'secondary-color-input': '#fde047', 'background-color-input': '#05030f' },
+  'Stereo Field': { ...DEFAULTS, 'scene-mode-select': 'Vectorscope', 'afterimage-damp-slider': 0.86, 'film-noise-slider': 0.12, 'color-mode-select': 'palette', 'primary-color-input': '#0ea5e9', 'secondary-color-input': '#a7f3d0', 'background-color-input': '#020a12' },
+  'Studio Meter': { ...DEFAULTS, 'scene-mode-select': 'Levels', 'afterimage-toggle': false, 'film-noise-slider': 0.1, 'color-mode-select': 'palette', 'primary-color-input': '#4ade80', 'secondary-color-input': '#f43f5e', 'background-color-input': '#060606' },
   'Newsprint Ring': { ...DEFAULTS, 'dot-screen-toggle': true, 'material-select': 'Lit', 'smooth-surface-toggle': true, 'shape-select': 'Dodecahedron', 'shape-count-slider': 8, 'layout-select': 'Radial', 'auto-camera-toggle': true },
 };
 

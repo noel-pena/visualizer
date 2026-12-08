@@ -201,6 +201,18 @@ test('the spectrum is scaled to the track and resampled to any width', () => {
   assert.ok(peakOf(3, true) < 0.1, `a held tone is flat in relief: ${peakOf(3, true)}`);
   assert.ok(peakOf(6.1, true) > 0.75, `the burst stands out in relief: ${peakOf(6.1, true)}`);
 
+  // A spectrogram column drops the moment a burst ends; the meter-style
+  // spectrum is still falling
+  const blip = new Float32Array(SAMPLE_RATE * 3);
+  for (let i = SAMPLE_RATE; i < SAMPLE_RATE * 1.3; i++) blip[i] = 0.6 * Math.sin((2 * Math.PI * 1000 * i) / SAMPLE_RATE);
+  const burst = new TrackAnalysis(analyseTrack([blip], SAMPLE_RATE));
+  const column = (time) => Math.max(...burst.spectrogramAt(time, new Float32Array(48)));
+  const meter = (time) => Math.max(...burst.spectrumAt(time, new Float32Array(48)));
+  assert.ok(column(1.15) > 0.9, `the burst is bright: ${column(1.15)}`);
+  assert.ok(column(1.4) < 0.05, `and gone straight after: ${column(1.4)}`);
+  assert.ok(meter(1.4) > 0.5, `while the meter spectrum lingers: ${meter(1.4)}`);
+  assert.equal(column(-1), 0);
+
   // Silence stays at the bottom rather than being stretched up
   const silent = new TrackAnalysis(analyseTrack([new Float32Array(SAMPLE_RATE * 2)], SAMPLE_RATE));
   assert.ok(Math.max(...silent.spectrumAt(1, new Float32Array(24))) === 0);
@@ -233,6 +245,46 @@ test('the waveform is kept small and read steadily', () => {
   // Off either end of the track reads as silence
   assert.deepEqual([...analysis.waveAt(-5, 0.04, new Float32Array(4))], [0, 0, 0, 0]);
   assert.deepEqual([...analysis.waveAt(99, 0.04, new Float32Array(4))], [0, 0, 0, 0]);
+});
+
+test('left and right are metered and kept apart', () => {
+  const length = SAMPLE_RATE * 4;
+  const tone = (amplitude) => Float32Array.from({ length }, (_, i) => amplitude * Math.sin((2 * Math.PI * 300 * i) / SAMPLE_RATE));
+
+  // Left at half scale for two seconds then silent, right silent throughout
+  const left = tone(0.5);
+  left.fill(0, SAMPLE_RATE * 2);
+  const stereo = new TrackAnalysis(analyseTrack([left, new Float32Array(length)], SAMPLE_RATE));
+  const m = stereo.metersAt(1, new Float32Array(6));
+  const near = (value, expected, what) => assert.ok(Math.abs(value - expected) < 0.01, `${what}: ${value}`);
+  near(m[2], 1 - 6.02 / 60, 'left peak is 6 dB down');
+  near(m[0], 1 - 9.03 / 60, 'left level is 9 dB down');
+  assert.equal(m[1], 0, 'right is silent');
+  assert.equal(m[3], 0);
+
+  // After the tone stops the meter falls 20 dB a second, and the hold remembers
+  const later = stereo.metersAt(2.5, new Float32Array(6));
+  near(later[2], 1 - 6.02 / 60 - 10 / 60, 'peak half a second after the tone');
+  near(later[4], 1 - 6.02 / 60, 'held peak');
+
+  // Only in the left: what differs equals what is shared
+  const mid = new Float32Array(64);
+  const side = new Float32Array(64);
+  stereo.stereoAt(1, 0.05, mid, side);
+  assert.ok(Math.max(...mid) > 0.9, 'the waveform is at full scale');
+  for (let i = 0; i < mid.length; i++) assert.ok(Math.abs(mid[i] - side[i]) < 0.01, `side matches mid at ${i}`);
+
+  // The same in both: nothing differs. Mono: no side at all, both meters read
+  const same = new TrackAnalysis(analyseTrack([tone(0.5), tone(0.5)], SAMPLE_RATE));
+  same.stereoAt(1, 0.05, mid, side);
+  assert.ok(Math.max(...side.map(Math.abs)) < 0.001);
+  const mono = new TrackAnalysis(analyseTrack([tone(0.5)], SAMPLE_RATE));
+  assert.equal(mono.side, null);
+  mono.stereoAt(1, 0.05, mid, side);
+  assert.ok(Math.max(...side.map(Math.abs)) === 0 && Math.max(...mid) > 0.9);
+  const both = mono.metersAt(1, new Float32Array(6));
+  assert.equal(both[0], both[1]);
+  assert.ok(both[1] > 0.8);
 });
 
 test('TrackAnalysis reads levels and hits by time', () => {

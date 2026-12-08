@@ -33,6 +33,46 @@ function reduceWave(mono, sampleRate, peak) {
   return { wave, waveRate: sampleRate / factor };
 }
 
+// Level meters fall this fast after a peak, as hardware ones do
+const METER_FALL_DB_PER_SECOND = 20;
+const METER_RANGE_DB = 60; // 0 on the meter is this far below full scale
+
+// Per frame: the left and right level (RMS) and peak, each 0..1 across the
+// meter's range, rising at once and falling at the meter's rate. A mono
+// track reads the same on both sides.
+function computeMeters(channels, sampleRate, frameRate, frameCount) {
+  const meters = new Float32Array(frameCount * 4);
+  const left = channels[0];
+  if (!left) return meters;
+  const sides = [left, channels[1] ?? left];
+  const hop = sampleRate / frameRate;
+  const fall = METER_FALL_DB_PER_SECOND / METER_RANGE_DB / frameRate;
+  const onMeter = (amplitude) => (amplitude > 0 ? Math.min(1, Math.max(0, 1 + (20 * Math.log10(amplitude)) / METER_RANGE_DB)) : 0);
+
+  for (let side = 0; side < 2; side++) {
+    const samples = sides[side];
+    let level = 0;
+    let peak = 0;
+    for (let frame = 0; frame < frameCount; frame++) {
+      const from = Math.floor(frame * hop);
+      const to = Math.min(samples.length, Math.floor((frame + 1) * hop));
+      let sum = 0;
+      let top = 0;
+      for (let i = from; i < to; i++) {
+        const v = samples[i];
+        sum += v * v;
+        if (v > top) top = v;
+        else if (-v > top) top = -v;
+      }
+      level = Math.max(level - fall, to > from ? onMeter(Math.sqrt(sum / (to - from))) : 0);
+      peak = Math.max(peak - fall, onMeter(top));
+      meters[frame * 4 + side] = level;
+      meters[frame * 4 + 2 + side] = peak;
+    }
+  }
+  return meters;
+}
+
 // Work through a whole track once. Everything the visuals react to comes out
 // of this, indexed by time, so the preview and an export read the same
 // numbers and the same track always draws the same picture.
@@ -55,6 +95,8 @@ export function analyseTrack(channels, sampleRate) {
     }
   }
   const loudness = integratedLoudness(channels, sampleRate);
+  const meters = computeMeters(channels, sampleRate, FRAME_RATE, frameCount);
+  const isStereo = channels.length === 2;
 
   // Mono mix, into the first channel
   const mono = channels[0] ?? new Float32Array(0);
@@ -74,8 +116,17 @@ export function analyseTrack(channels, sampleRate) {
   }
   const { wave, waveRate } = reduceWave(mono, sampleRate, monoPeak);
 
+  // What differs between left and right, on the same scale as the waveform:
+  // left = wave + side, right = wave - side. Written over the right channel.
+  let side = null;
+  if (isStereo) {
+    const right = channels[1];
+    for (let i = 0; i < length; i++) right[i] = mono[i] - right[i];
+    side = reduceWave(right, sampleRate, monoPeak).wave;
+  }
+
   const levels = computeLevels(mono, sampleRate, FRAME_RATE, frameCount);
-  const { bands, bandEdges, flux } = computeSpectrum(mono, sampleRate, FRAME_RATE, frameCount);
+  const { bands, bandsInstant, bandEdges, flux } = computeSpectrum(mono, sampleRate, FRAME_RATE, frameCount);
 
   // How loud each band gets in this track, so a quiet master or a dull mix
   // still fills the picture (see TrackAnalysis.spectrumAt)
@@ -104,12 +155,15 @@ export function analyseTrack(channels, sampleRate) {
     levels, // frameCount x 4: bass, mid, high, avg (0..1)
     bandCount: BAND_COUNT,
     bands, // frameCount x bandCount (0..1, 1 = full scale)
+    bandsInstant, // the same as bytes (0..255) without the meter's fall
     bandEdges, // bandCount + 1 frequencies in Hz
     bandCeilings, // per band, the level it reaches in this track
     bandMedians, // per band, the level it usually sits at
 
     wave, // mono waveform, 16-bit, peak at full scale
     waveRate, // its samples per second
+    side, // left minus right, halved, on the wave's scale; null unless stereo
+    meters, // frameCount x 4: left level, right level, left peak, right peak
 
     kick: kick.envelope, // per frame, 0..1
     kickTimes: kick.times,

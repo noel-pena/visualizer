@@ -19,7 +19,7 @@ const ONSET_RANGES_HZ = {
 };
 
 // One pass over the track with a 2048-point FFT centred on each frame.
-// Returns the band spectrum per frame and, per onset range, how much the
+// Returns the band spectrum per frame (with and without the meter's fall) and, per onset range, how much the
 // spectrum rose since the previous frame ("spectral flux"). `bandEdges` are
 // the frequencies the bands really cover: at the low end a band can't be
 // narrower than one FFT bin, so the lowest few are spaced evenly.
@@ -58,6 +58,9 @@ export function computeSpectrum(mono, sampleRate, frameRate, frameCount) {
   const compressed = new Float32Array(lastBin);
   const previous = new Float32Array(lastBin);
   const bands = new Float32Array(frameCount * BAND_COUNT);
+  // The same without the fall, for pictures of the track over time (a
+  // spectrogram), where the fall would smear every hit. A byte is plenty.
+  const bandsInstant = new Uint8Array(frameCount * BAND_COUNT);
 
   for (let frame = 0; frame < frameCount; frame++) {
     const start = Math.round((frame / frameRate) * sampleRate) - half;
@@ -82,6 +85,7 @@ export function computeSpectrum(mono, sampleRate, frameRate, frameCount) {
       for (let k = bandBins[b]; k < bandBins[b + 1]; k++) sum += power[k];
       const db = 10 * Math.log10(sum / HANN_SPREAD + 1e-12);
       const level = Math.min(1, Math.max(0, 1 - db / BAND_FLOOR_DB));
+      bandsInstant[o + b] = Math.round(level * 255);
       bands[o + b] = frame > 0 ? Math.max(level, bands[o - BAND_COUNT + b] - fall) : level;
     }
 
@@ -100,5 +104,5 @@ export function computeSpectrum(mono, sampleRate, frameRate, frameCount) {
 
   const flux = {};
   for (const range of ranges) flux[range.name] = range.flux;
-  return { bands, bandEdges, flux };
+  return { bands, bandsInstant, bandEdges, flux };
 }
