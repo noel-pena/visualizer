@@ -1,5 +1,5 @@
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { CellsPass } from './CellsPass.js';
 import { GlitchPass } from 'three/examples/jsm/postprocessing/GlitchPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
@@ -93,7 +93,7 @@ export class PostProcessor {
     this.copyQuad = new FullScreenQuad(new THREE.ShaderMaterial(CopyShader));
 
     // RenderPass must clear with alpha 0
-    const renderPass = new RenderPass(scene, camera);
+    const renderPass = new CellsPass(scene, camera, () => this.app.lookManager);
     renderPass.clearAlpha = 0;
     this.composer.addPass(renderPass);
 

@@ -36,7 +36,8 @@ class ParticlesLook {
     group.add(this.points);
   }
 
-  update({ now, rotationSpeed, baseScale, scale, rotation, hue, audio }) {
+  update({ now, rotationSpeed, baseScale, scale, rotation, hue, audio, view }) {
+    this.points.material.size = 0.05 * view.dots;
     this.group.scale.setScalar(baseScale);
     this.group.rotation.y += rotationSpeed * 0.5 * (1 + rotation);
     this.group.rotation.z += rotationSpeed * 0.2;

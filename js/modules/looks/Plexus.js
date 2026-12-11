@@ -75,7 +75,7 @@ class PlexusLook {
     }
     position.needsUpdate = true;
     color.needsUpdate = true;
-    this.points.material.size = short * 0.011;
+    this.points.material.size = short * 0.011 * view.dots;
 
     // Join every pair closer than the reach, brighter the closer they are
     const reach = short * 0.2 * params.reach * (1 + kick * 0.45 + loud * 0.25);

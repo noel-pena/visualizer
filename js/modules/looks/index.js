@@ -29,7 +29,11 @@ import Disc from './Disc.js';
 //                                   hue }. scale/rotation/hue are the routed
 //                                   audio bands. `view` is the visible area at
 //                                   the look's origin, { width, height } in
-//                                   scene units, for fitting to the frame.
+//                                   scene units, for fitting to the frame
+//                                   (or to its cell of a grid). Multiply
+//                                   the size of any THREE.Points by
+//                                   `view.dots`, or they come out too big
+//                                   in a grid.
 //                                   `audio` holds every band and hit envelope,
 //                                   plus `analysis` and `time` for reading the
 //                                   spectrum and waveform (see TrackAnalysis);

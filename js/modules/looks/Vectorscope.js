@@ -70,7 +70,7 @@ class VectorscopeLook {
     }
     position.needsUpdate = true;
     color.needsUpdate = true;
-    if (this.trace.isPoints) this.trace.material.size = size * 0.012;
+    if (this.trace.isPoints) this.trace.material.size = size * 0.012 * view.dots;
 
     if (this.guides) {
       this.guides.scale.setScalar(size);
