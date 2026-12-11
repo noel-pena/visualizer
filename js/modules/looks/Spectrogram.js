@@ -1,11 +1,9 @@
 import * as THREE from 'three';
-import { lookColor, blendColors } from './color.js';
+import { blendColors, loudnessShades } from './color.js';
 
 const COLUMNS = 192; // moments
 const ROWS = 64; // pitches
 const SHADES = 256;
-const _color = new THREE.Color();
-const _background = new THREE.Color();
 
 // The spectrum over time as a picture: pitch one way, time the other, and
 // loudness as color. The newest moment is at the leading edge.
@@ -29,27 +27,6 @@ class SpectrogramLook {
     group.add(this.mesh);
   }
 
-  // Quiet is the background color, so the picture has no visible edge. It
-  // warms into the first of the look's colors, then runs through to the last
-  // for the loudest moments.
-  shade(now, hue) {
-    _background.set(this.palette?.background ?? '#000000');
-    const shades = this.shades;
-    for (let n = 0; n < SHADES; n++) {
-      const level = Math.pow(n / (SHADES - 1), 1.6);
-      const strength = Math.min(1, level / 0.45);
-      lookColor(this.palette, Math.max(0, (level - 0.45) / 0.55), hue, now, _color).multiplyScalar(0.55 + 0.6 * level);
-      _color.setRGB(
-        _background.r + (_color.r - _background.r) * strength,
-        _background.g + (_color.g - _background.g) * strength,
-        _background.b + (_color.b - _background.b) * strength
-      ).convertLinearToSRGB();
-      shades[n * 3] = Math.min(255, _color.r * 255);
-      shades[n * 3 + 1] = Math.min(255, _color.g * 255);
-      shades[n * 3 + 2] = Math.min(255, _color.b * 255);
-    }
-  }
-
   update({ now, audio, view, baseScale, hue }) {
     this.group.scale.setScalar(baseScale);
 
@@ -64,7 +41,7 @@ class SpectrogramLook {
       mesh.scale.set(view.width * 0.9, view.height * 0.7, 1);
     }
 
-    this.shade(now, hue);
+    loudnessShades(this.palette, hue, now, shades);
     const analysis = audio?.analysis;
     for (let column = 0; column < COLUMNS; column++) {
       const time = analysis ? audio.time - (1 - column / (COLUMNS - 1)) * params.span : -1;

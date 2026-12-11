@@ -287,6 +287,19 @@ test('left and right are metered and kept apart', () => {
   assert.ok(both[1] > 0.8);
 });
 
+test('the whole track can be read as an outline', () => {
+  // Silent first half, a full-scale tone in the second
+  const samples = new Float32Array(SAMPLE_RATE * 4);
+  for (let i = SAMPLE_RATE * 2; i < samples.length; i++) samples[i] = 0.8 * Math.sin((2 * Math.PI * 200 * i) / SAMPLE_RATE);
+  const outline = new TrackAnalysis(analyseTrack([samples], SAMPLE_RATE)).envelope(8);
+  assert.equal(outline.length, 16);
+  for (let b = 0; b < 4; b++) assert.ok(outline[b * 2] === 0 && outline[b * 2 + 1] === 0, `slice ${b} is silent`);
+  for (let b = 4; b < 8; b++) {
+    assert.ok(outline[b * 2] < -0.95, `slice ${b} reaches down: ${outline[b * 2]}`);
+    assert.ok(outline[b * 2 + 1] > 0.95, `slice ${b} reaches up: ${outline[b * 2 + 1]}`);
+  }
+});
+
 test('TrackAnalysis reads levels and hits by time', () => {
   const loop = drumLoop(120, 20);
   const analysis = new TrackAnalysis(analyseTrack(loop.channels, SAMPLE_RATE));

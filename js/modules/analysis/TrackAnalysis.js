@@ -104,6 +104,27 @@ export class TrackAnalysis {
     return out;
   }
 
+  // The whole track's outline in `bins` equal slices of time: for each, the
+  // lowest and highest the waveform goes (-1..1), as pairs. For drawing the
+  // track as a single picture.
+  envelope(bins) {
+    const { wave } = this;
+    const out = new Float32Array(bins * 2);
+    for (let b = 0; b < bins; b++) {
+      const from = Math.floor((b * wave.length) / bins);
+      const to = Math.max(from + 1, Math.floor(((b + 1) * wave.length) / bins));
+      let low = 0;
+      let high = 0;
+      for (let k = from; k < to && k < wave.length; k++) {
+        if (wave[k] < low) low = wave[k];
+        else if (wave[k] > high) high = wave[k];
+      }
+      out[b * 2] = low / 32767;
+      out[b * 2 + 1] = high / 32767;
+    }
+    return out;
+  }
+
   // The stereo picture over `span` seconds up to `time`: what left and right
   // share into `mid` and what differs into `side` (left = mid + side, right =
   // mid - side), on the waveform's scale. A mono track has no side.
