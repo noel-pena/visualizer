@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lookColor, blendColors, recede, strokeMesh, colorStroke, lift } from './color.js';
+import { lookColor, blendColors, recede, strokeMesh, colorStroke } from './color.js';
 
 const STROKES_PER_TURN = 180;
 const _color = new THREE.Color();
@@ -24,7 +24,7 @@ class SpiralLook {
 
   layOut(analysis, view) {
     const { strokes, params } = this;
-    const outline = analysis.envelope(strokes);
+    const shape = analysis.shape(strokes);
     const short = Math.min(view.width, view.height);
     const outer = short * 0.43;
     const inner = short * 0.07;
@@ -34,7 +34,7 @@ class SpiralLook {
       const through = n / strokes;
       const radius = outer - (outer - inner) * through;
       const angle = Math.PI / 2 - through * params.turns * Math.PI * 2; // clockwise from the top
-      const loudness = Math.max(lift(Math.max(outline[n * 2 + 1], -outline[n * 2])), 0.04);
+      const loudness = Math.max(shape[n], 0.04);
       const half = loudness * spacing * 0.5 * params.width;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);

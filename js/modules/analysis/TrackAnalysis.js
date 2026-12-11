@@ -2,6 +2,8 @@
 // band scale, which spans 60 dB)
 const SPECTRUM_RANGE = 0.45;
 const SPECTROGRAM_RANGE = 0.65;
+// Above 1, quiet sections of a track's shape are drawn smaller still
+const SHAPE_CONTRAST = 1.8;
 // A band that never gets loud is measured against the loudest band instead,
 // less this much, so near-silence isn't stretched to full height
 const QUIET_BAND_ALLOWANCE = 0.3;
@@ -122,6 +124,27 @@ export class TrackAnalysis {
       out[b * 2] = low / 32767;
       out[b * 2 + 1] = high / 32767;
     }
+    return out;
+  }
+
+  // The whole track's shape in `bins` equal slices of time: how loud each is
+  // (0..1) next to the loudest. This is the picture a music player draws of a
+  // track. It follows loudness rather than peaks, which on a modern master
+  // touch full scale the whole way through and would draw a solid block, and
+  // it widens the difference between sections so they can be told apart.
+  shape(bins) {
+    const { wave } = this;
+    const out = new Float32Array(bins);
+    let loudest = 0;
+    for (let b = 0; b < bins; b++) {
+      const from = Math.floor((b * wave.length) / bins);
+      const to = Math.min(wave.length, Math.max(from + 1, Math.floor(((b + 1) * wave.length) / bins)));
+      let sum = 0;
+      for (let k = from; k < to; k++) sum += wave[k] * wave[k];
+      out[b] = to > from ? Math.sqrt(sum / (to - from)) : 0;
+      if (out[b] > loudest) loudest = out[b];
+    }
+    if (loudest > 0) for (let b = 0; b < bins; b++) out[b] = Math.pow(out[b] / loudest, SHAPE_CONTRAST);
     return out;
   }
 

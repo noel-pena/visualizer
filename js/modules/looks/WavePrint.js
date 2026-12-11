@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lookColor, blendColors, recede, strokeMesh, colorStroke, lift } from './color.js';
+import { lookColor, blendColors, recede, strokeMesh, colorStroke } from './color.js';
 
 const _held = new THREE.Color();
 
@@ -25,7 +25,7 @@ class WavePrintLook {
 
   layOut(analysis, view) {
     const { rows, columns, params } = this;
-    const outline = analysis.envelope(rows * columns);
+    const shape = analysis.shape(rows * columns);
     const width = view.width * 0.8;
     const height = view.height * 0.78;
     const pitch = height / rows;
@@ -37,8 +37,9 @@ class WavePrintLook {
       const x = ((n % columns) / (columns - 1) - 0.5) * width;
       const y = height / 2 - (row + 0.5) * pitch;
       // Silence still leaves a mark, so the rows read as lines
-      const low = y + Math.min(lift(outline[n * 2]), -0.03) * reach;
-      const high = y + Math.max(lift(outline[n * 2 + 1]), 0.03) * reach;
+      const tall = Math.max(shape[n], 0.03) * reach;
+      const low = y - tall;
+      const high = y + tall;
       position.setXYZ(n * 4, x - half, low, 0);
       position.setXYZ(n * 4 + 1, x + half, low, 0);
       position.setXYZ(n * 4 + 2, x - half, high, 0);
@@ -84,7 +85,7 @@ export default {
   params: [
     { id: 'rows', label: 'Rows', type: 'range', min: 1, max: 48, step: 1, default: 18, showValue: true },
     { id: 'detail', label: 'Strokes per Row', type: 'range', min: 60, max: 600, step: 20, default: 200, showValue: true },
-    { id: 'height', label: 'Height', type: 'range', min: 0.5, max: 3, step: 0.1, default: 1.4 },
+    { id: 'height', label: 'Height', type: 'range', min: 0.5, max: 3, step: 0.1, default: 1 },
     { id: 'weight', label: 'Stroke Weight', type: 'range', min: 0.1, max: 1, step: 0.05, default: 0.5 },
     { id: 'follow', label: 'Follow Playback', type: 'toggle', default: true },
   ],

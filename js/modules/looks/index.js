@@ -13,6 +13,7 @@ import Flow from './Flow.js';
 import WavePrint from './WavePrint.js';
 import Spiral from './Spiral.js';
 import Disc from './Disc.js';
+import WaveBar from './WaveBar.js';
 import Chladni from './Chladni.js';
 import Ink from './Ink.js';
 import Blob from './Blob.js';
@@ -55,4 +56,4 @@ import Tunnel from './Tunnel.js';
 //   randomWeight  optional: how often Randomize picks it (default 1)
 //
 // Changing a setting rebuilds the look, so create() can read params once.
-export const LOOKS = [Shapes, Synthwave, Particles, Spectrum, Scope, Ridges, Rings, Spectrogram, Vectorscope, Levels, Plexus, Flow, WavePrint, Spiral, Disc, Chladni, Ink, Blob, Tunnel];
+export const LOOKS = [Shapes, Synthwave, Particles, Spectrum, Scope, Ridges, Rings, Spectrogram, Vectorscope, Levels, Plexus, Flow, WavePrint, Spiral, Disc, WaveBar, Chladni, Ink, Blob, Tunnel];

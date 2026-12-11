@@ -1,0 +1,118 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>html, body { margin: 0; height: 100%; } iframe { border: 0; width: 100%; height: 100%; }</style>
+<iframe id="app" src="/index.html"></iframe>
+<script>
+// See preset-thumbnails.mjs. Plays a made-up track through every built-in
+// preset of the app in the frame above and sends back a picture of each.
+const WIDTH = 240;
+const HEIGHT = 135;
+const SECONDS = 40;
+
+// A 40-second track with a quiet intro, a verse, a breakdown and a loud
+// chorus: kick, snare and hats over a bass line and a chord, slightly
+// different left and right, pushed moderately hard, as a finished master is
+function testTrack() {
+  const rate = 44100;
+  const length = rate * SECONDS;
+  const mono = new Float32Array(length);
+  const beat = 60 / 124;
+  let seed = 7;
+  const noise = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 0x80000000 - 1; };
+  const bassNotes = [55, 55, 65.4, 49];
+  const chord = [220, 261.6, 329.6, 392];
+  for (let i = 0; i < length; i++) {
+    const t = i / rate;
+    const bar = Math.floor(t / (beat * 4)) % 4;
+    const inBeat = (t % beat) / beat;
+    mono[i] += 0.22 * (2 * ((t * bassNotes[bar]) % 1) - 1) * Math.min(1, inBeat * 6) * (0.4 + 0.6 * inBeat);
+    let pad = 0;
+    for (const note of chord) pad += Math.sin(2 * Math.PI * note * (bar % 2 ? 1.122 : 1) * t) + 0.4 * Math.sin(2 * Math.PI * note * 2.003 * t);
+    mono[i] += 0.035 * pad * (0.6 + 0.4 * Math.sin((2 * Math.PI * t) / 8)) + 0.012 * noise();
+  }
+  for (let k = 0; 0.1 + k * beat < SECONDS - 0.5; k++) {
+    const start = Math.round((0.1 + k * beat) * rate);
+    let phase = 0;
+    for (let i = 0; i < 0.2 * rate; i++) {
+      const x = i / rate;
+      phase += (2 * Math.PI * (48 + 90 * Math.exp(-x * 35))) / rate;
+      mono[start + i] += 0.7 * Math.sin(phase) * Math.exp(-x * 14);
+    }
+    if (k % 2) for (let i = 0; i < 0.15 * rate; i++) mono[start + i] += (0.3 * noise() + 0.2 * Math.sin((2 * Math.PI * 190 * i) / rate)) * Math.exp((-i / rate) * 24);
+    for (const offset of [0.5, 0.25, 0.75]) {
+      const hat = Math.round((0.1 + (k + offset) * beat) * rate);
+      let previous = 0;
+      for (let i = 0; i < 0.04 * rate && hat + i < length; i++) {
+        const value = noise();
+        mono[hat + i] += (offset === 0.5 ? 0.14 : 0.06) * (value - previous) * Math.exp((-i / rate) * 90);
+        previous = value;
+      }
+    }
+  }
+  for (let i = 0; i < length; i++) {
+    const through = i / length;
+    const section = through < 0.12 ? 0.25 : through < 0.4 ? 1.6 : through < 0.5 ? 0.5 : through < 0.85 ? 3.2 : 0.8 * (1 - (through - 0.85) / 0.15);
+    mono[i] = Math.tanh(mono[i] * section * 0.9) * 0.98;
+  }
+
+  const bytes = new ArrayBuffer(44 + length * 4);
+  const view = new DataView(bytes);
+  const text = (at, string) => [...string].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); view.setUint32(4, 36 + length * 4, true); text(8, 'WAVEfmt '); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 2, true); view.setUint32(24, rate, true); view.setUint32(28, rate * 4, true);
+  view.setUint16(32, 4, true); view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, length * 4, true);
+  const sample = (x) => Math.max(-1, Math.min(1, x)) * 32767;
+  for (let i = 0; i < length; i++) {
+    const side = 0.09 * Math.sin((2 * Math.PI * 330 * i) / rate + 2.5 * Math.sin((2 * Math.PI * 0.6 * i) / rate));
+    view.setInt16(44 + i * 4, sample(mono[i] + side), true);
+    view.setInt16(46 + i * 4, sample(mono[i] - side), true);
+  }
+  return new File([bytes], 'test.wav', { type: 'audio/wav' });
+}
+
+(async () => {
+  const result = { thumbs: {} };
+  try {
+    const frame = document.getElementById('app');
+    await new Promise((resolve) => frame.addEventListener('load', () => setTimeout(resolve, 500)));
+    const app = frame.contentWindow.visualizerApp;
+    const { rendererManager, audioManager, postProcessor, presetManager } = app;
+
+    audioManager.loadFromFile(testTrack());
+    if (!(await audioManager.analysisReady())) throw new Error("The test track couldn't be analysed");
+    rendererManager.isExporting = true; // stops the app drawing on its own
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const canvas = frame.contentDocument.getElementById('visualizer-canvas');
+    const small = document.createElement('canvas');
+    small.width = WIDTH;
+    small.height = HEIGHT;
+    const START = 1700000000000;
+    for (const name of presetManager.getAllPresetNames()) {
+      presetManager.applyState(presetManager.getPreset(name));
+      // No glitch flashes: they last a few frames, and a picture that happens
+      // to catch one shows the flash instead of the preset
+      for (const id of ['pulse-effects-toggle', 'random-glitch-toggle']) {
+        const toggle = frame.contentDocument.getElementById(id);
+        if (toggle?.checked) {
+          toggle.checked = false;
+          toggle.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      // Two and a half seconds of the chorus, so trails and motion have built up
+      audioManager.resetAnalysis();
+      for (let i = 0; i < 150; i++) {
+        const now = START + (i * 1000) / 60;
+        audioManager.updateAt(SECONDS * 0.55 + i / 60, now);
+        rendererManager.step(now, audioManager.getAudioData());
+        postProcessor.render(now, 1 / 60);
+      }
+      small.getContext('2d').drawImage(canvas, 0, 0, WIDTH, HEIGHT);
+      result.thumbs[name] = small.toDataURL('image/webp', 0.72);
+    }
+  } catch (error) {
+    result.error = String(error.stack || error);
+  }
+  await fetch('/done', { method: 'POST', body: JSON.stringify(result) });
+})();
+</script>

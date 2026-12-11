@@ -1,3 +1,4 @@
+import { WaveformBar } from './WaveformBar.js';
 import { Exporter, ExportError } from './Exporter.js';
 
 export class UIController {
@@ -300,6 +301,7 @@ export class UIController {
         if (duration > 0 && timelineProgress) {
           const percent = (currentTime / duration) * 100;
           timelineProgress.style.width = `${percent}%`;
+          this.waveformBar?.showProgress(percent / 100);
         }
       };
 
@@ -307,6 +309,7 @@ export class UIController {
         playIcon.classList.remove('hidden');
         pauseIcon.classList.add('hidden');
         if (timelineProgress) timelineProgress.style.width = '0%';
+        this.waveformBar?.showProgress(0);
         timeDisplay.textContent = '0:00';
 
         // Auto-stop recording if the song finishes (UI reset happens in onStopCallback)
@@ -316,14 +319,10 @@ export class UIController {
       };
     }
 
+    // Clicking or dragging along the bar seeks; once the track is analysed
+    // the bar shows its whole waveform
     if (timelineContainer && audioManager) {
-      timelineContainer.addEventListener('click', (e) => {
-        if (!audioManager.isLoaded) return;
-        const rect = timelineContainer.getBoundingClientRect();
-        const clickX = e.clientX - rect.left;
-        const percent = clickX / rect.width;
-        audioManager.seek(percent * audioManager.duration);
-      });
+      this.waveformBar = new WaveformBar(timelineContainer, timelineProgress, audioManager);
     }
 
 
@@ -336,6 +335,7 @@ export class UIController {
       // finishes; until then the readout follows the live beat detector
       const tempoReadout = bpmDisplay?.parentElement;
       audioManager.onAnalysis = (status, analysis) => {
+        this.waveformBar?.setAnalysis(status === 'ready' ? analysis : null);
         if (!bpmDisplay) return;
         if (status === 'ready') {
           bpmDisplay.textContent = analysis.bpm > 0 ? `${Math.round(analysis.bpm)} BPM` : '— BPM';

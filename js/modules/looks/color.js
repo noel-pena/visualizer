@@ -76,7 +76,3 @@ export function strokeMesh(count) {
 export function colorStroke(attribute, n, color) {
   for (let corner = 0; corner < 4; corner++) attribute.setXYZ(n * 4 + corner, color.r, color.g, color.b);
 }
-
-// Lift quiet passages so a whole track reads as a shape rather than a few
-// spikes: its loudest moment stays at 1
-export const lift = (amplitude) => Math.sign(amplitude) * Math.pow(Math.abs(amplitude), 0.65);

@@ -1,4 +1,10 @@
+import { PRESET_THUMBS } from './presetThumbs.js';
+import { renderGallery, markGallery } from './gallery.js';
+
 const STORAGE_KEY = 'visualizer-presets-v1';
+const THUMBS_KEY = 'visualizer-preset-thumbs-v1'; // pictures of the presets you saved
+const THUMB_WIDTH = 240;
+const THUMB_HEIGHT = 135;
 
 // The preset-managed controls that are part of the page, grouped by how
 // they're read/applied. The look and its settings are saved alongside them by
@@ -59,13 +65,14 @@ const FACTORY_PRESETS = {
   'Studio Meter': { ...DEFAULTS, 'scene-mode-select': 'Levels', 'afterimage-toggle': false, 'film-noise-slider': 0.1, 'color-mode-select': 'palette', 'primary-color-input': '#4ade80', 'secondary-color-input': '#f43f5e', 'background-color-input': '#060606' },
   'Constellation': { ...DEFAULTS, 'scene-mode-select': 'Plexus', 'rotation-slider': 0.002, 'afterimage-damp-slider': 0.7, 'route-bloom-band': 'kick', 'film-noise-slider': 0.15, 'color-mode-select': 'palette', 'primary-color-input': '#60a5fa', 'secondary-color-input': '#f0abfc', 'background-color-input': '#04040c' },
   'Slipstream': { ...DEFAULTS, 'scene-mode-select': 'Flow', 'afterimage-damp-slider': 0.93, 'film-noise-slider': 0.12, 'color-mode-select': 'palette', 'primary-color-input': '#f97316', 'secondary-color-input': '#38bdf8', 'background-color-input': '#050608' },
-  'Liner Notes': { ...DEFAULTS, 'scene-mode-select': 'WavePrint', 'bloom-toggle': false, 'afterimage-toggle': false, 'pulse-effects-toggle': false, 'film-noise-slider': 0.12, 'color-mode-select': 'palette', 'primary-color-input': '#1c1917', 'secondary-color-input': '#b91c1c', 'background-color-input': '#f1ece1' },
+  'Liner Notes': { ...DEFAULTS, 'route-hue-band': 'off', 'scene-mode-select': 'WavePrint', 'bloom-toggle': false, 'afterimage-toggle': false, 'pulse-effects-toggle': false, 'film-noise-slider': 0.12, 'color-mode-select': 'palette', 'primary-color-input': '#1c1917', 'secondary-color-input': '#b91c1c', 'background-color-input': '#f1ece1' },
   'Long Player': { ...DEFAULTS, 'scene-mode-select': 'Spiral', 'rotation-slider': 0, 'bloom-toggle': false, 'afterimage-toggle': false, 'pulse-effects-toggle': false, 'film-noise-slider': 0.15, 'color-mode-select': 'palette', 'primary-color-input': '#fde68a', 'secondary-color-input': '#f97316', 'background-color-input': '#0b0a09' },
   'Fingerprint': { ...DEFAULTS, 'scene-mode-select': 'Disc', 'bloom-toggle': false, 'afterimage-toggle': false, 'pulse-effects-toggle': false, 'film-noise-slider': 0.1, 'color-mode-select': 'palette', 'primary-color-input': '#0f766e', 'secondary-color-input': '#fef08a', 'background-color-input': '#04090a' },
   'Singing Plate': { ...DEFAULTS, 'scene-mode-select': 'Chladni', 'afterimage-damp-slider': 0.8, 'film-noise-slider': 0.15, 'color-mode-select': 'palette', 'primary-color-input': '#fef3c7', 'secondary-color-input': '#f59e0b', 'background-color-input': '#0a0806' },
   'Ink Bloom': { ...DEFAULTS, 'scene-mode-select': 'Ink', 'afterimage-toggle': false, 'bloom-toggle': false, 'film-noise-slider': 0.15, 'color-mode-select': 'palette', 'primary-color-input': '#1d4ed8', 'secondary-color-input': '#f472b6', 'background-color-input': '#f4efe6' },
   'Soft Body': { ...DEFAULTS, 'scene-mode-select': 'Blob', 'rotation-slider': 0.004, 'afterimage-toggle': false, 'film-noise-slider': 0.15, 'route-bloom-band': 'kick', 'color-mode-select': 'palette', 'primary-color-input': '#312e81', 'secondary-color-input': '#67e8f9', 'background-color-input': '#03030a' },
   'Warp Gate': { ...DEFAULTS, 'scene-mode-select': 'Tunnel', 'rotation-slider': 0.003, 'afterimage-damp-slider': 0.82, 'route-bloom-band': 'kick', 'film-noise-slider': 0.12, 'color-mode-select': 'palette', 'primary-color-input': '#f0abfc', 'secondary-color-input': '#22d3ee', 'background-color-input': '#04020a' },
+  'Tape Counter': { ...DEFAULTS, 'route-hue-band': 'off', 'scene-mode-select': 'WaveBar', 'bloom-toggle': false, 'afterimage-toggle': false, 'pulse-effects-toggle': false, 'auto-camera-toggle': false, 'film-noise-slider': 0.1, 'color-mode-select': 'palette', 'primary-color-input': '#16130f', 'secondary-color-input': '#e8562a', 'background-color-input': '#e4e0d4' },
   'Newsprint Ring': { ...DEFAULTS, 'dot-screen-toggle': true, 'material-select': 'Lit', 'smooth-surface-toggle': true, 'shape-select': 'Dodecahedron', 'shape-count-slider': 8, 'layout-select': 'Radial', 'auto-camera-toggle': true },
 };
 
@@ -99,6 +106,7 @@ export class PresetManager {
       presetSelect.addEventListener('change', (e) => {
         const state = this.getPreset(e.target.value);
         if (state) this.applyState(state);
+        this.markSelected();
       });
     }
 
@@ -230,6 +238,7 @@ export class PresetManager {
     const presets = this.getUserPresets();
     presets[name] = this.getState();
     this.setUserPresets(presets);
+    this.setUserThumb(name, this.photograph());
 
     if (nameInput) nameInput.value = '';
     this.refreshPresetList(name);
@@ -243,6 +252,7 @@ export class PresetManager {
     const presets = this.getUserPresets();
     delete presets[name];
     this.setUserPresets(presets);
+    this.setUserThumb(name, null);
     this.refreshPresetList();
   }
 
@@ -272,6 +282,85 @@ export class PresetManager {
     addGroup('My Presets', Object.keys(this.getUserPresets()));
 
     presetSelect.value = selectName;
+    this.renderGallery();
+  }
+
+  // --- Gallery ---------------------------------------------------------------
+
+  getUserThumbs() {
+    try {
+      return JSON.parse(localStorage.getItem(THUMBS_KEY)) || {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  setUserThumb(name, picture) {
+    const thumbs = this.getUserThumbs();
+    if (picture) thumbs[name] = picture;
+    else delete thumbs[name];
+    try {
+      localStorage.setItem(THUMBS_KEY, JSON.stringify(thumbs));
+    } catch (e) {
+      // Out of room: the preset is still saved, and gets a color swatch instead
+    }
+  }
+
+  // A small picture of what's on screen now, cropped to the gallery's shape
+  photograph() {
+    const canvas = this.app.rendererManager?.renderer?.domElement;
+    if (!canvas?.width) return null;
+    try {
+      this.app.postProcessor.render(); // a fresh frame, or the canvas may read back empty
+      const small = document.createElement('canvas');
+      small.width = THUMB_WIDTH;
+      small.height = THUMB_HEIGHT;
+      const scale = Math.max(THUMB_WIDTH / canvas.width, THUMB_HEIGHT / canvas.height);
+      const width = canvas.width * scale;
+      const height = canvas.height * scale;
+      small.getContext('2d').drawImage(canvas, (THUMB_WIDTH - width) / 2, (THUMB_HEIGHT - height) / 2, width, height);
+      return small.toDataURL('image/jpeg', 0.72);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // For a preset with no picture: its background and two colors
+  swatch(state) {
+    const background = state['background-color-input'] || '#000000';
+    if (state['color-mode-select'] !== 'palette') {
+      return `linear-gradient(135deg, ${background} 0 55%, #f472b6 55% 66%, #facc15 66% 77%, #34d399 77% 88%, #60a5fa 88%)`;
+    }
+    const primary = state['primary-color-input'] || '#ffffff';
+    const secondary = state['secondary-color-input'] || '#c084fc';
+    return `linear-gradient(135deg, ${background} 0 55%, ${primary} 55% 78%, ${secondary} 78%)`;
+  }
+
+  // One tile per preset: its picture with its name across the bottom
+  renderGallery() {
+    const gallery = document.getElementById('preset-gallery');
+    if (!gallery) return;
+    const userThumbs = this.getUserThumbs();
+    const tiles = (names, thumbs) => names.map((name) => ({ id: name, name, picture: thumbs[name], swatch: this.swatch(this.getPreset(name) || {}) }));
+    const mine = Object.keys(this.getUserPresets());
+    renderGallery(gallery, [
+      { label: 'Yours', items: tiles(mine, userThumbs) },
+      { label: mine.length ? 'Built in' : '', items: tiles(Object.keys(FACTORY_PRESETS), PRESET_THUMBS) },
+    ], (name) => {
+      const presetSelect = document.getElementById('preset-select');
+      presetSelect.value = name;
+      presetSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    this.markSelected();
+  }
+
+  // Outline the chosen preset's tile; only presets you saved can be deleted
+  markSelected() {
+    const name = document.getElementById('preset-select')?.value || '';
+    const gallery = document.getElementById('preset-gallery');
+    if (gallery) markGallery(gallery, name);
+    const deleteButton = document.getElementById('preset-delete-btn');
+    if (deleteButton) deleteButton.disabled = !name || name in FACTORY_PRESETS;
   }
 
   // --- Randomizer ------------------------------------------------------------
@@ -360,6 +449,7 @@ export class PresetManager {
       this.applyState(this.getPreset(name));
       const presetSelect = document.getElementById('preset-select');
       if (presetSelect) presetSelect.value = name;
+      this.markSelected();
     } else if (mode === 'full') {
       this.applyState(this.randomState());
     } else {

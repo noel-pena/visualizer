@@ -300,6 +300,28 @@ test('the whole track can be read as an outline', () => {
   }
 });
 
+test('the shape of a track follows loudness, not peaks', () => {
+  // Silence, then a tone at half strength, then at full
+  const samples = new Float32Array(SAMPLE_RATE * 6);
+  for (let i = SAMPLE_RATE * 2; i < samples.length; i++) {
+    samples[i] = (i < SAMPLE_RATE * 4 ? 0.4 : 0.8) * Math.sin((2 * Math.PI * 200 * i) / SAMPLE_RATE);
+  }
+  const analysis = new TrackAnalysis(analyseTrack([samples], SAMPLE_RATE));
+  const shape = analysis.shape(6);
+  assert.ok(shape[0] === 0 && shape[1] === 0, 'silence is flat');
+  assert.ok(Math.abs(shape[5] - 1) < 0.01, `the loudest part is 1: ${shape[5]}`);
+  assert.ok(Math.abs(shape[3] - Math.pow(0.5, 1.8)) < 0.02, `half as loud is well under half as tall: ${shape[3]}`);
+
+  // A track that peaks at full scale throughout still shows its sections:
+  // sparse clicks peak as high as a dense tone but are far quieter
+  const clicks = new Float32Array(SAMPLE_RATE * 4);
+  for (let i = 0; i < SAMPLE_RATE * 2; i += 2000) clicks.fill(1, i, i + 16);
+  for (let i = SAMPLE_RATE * 2; i < clicks.length; i++) clicks[i] = Math.sin((2 * Math.PI * 200 * i) / SAMPLE_RATE);
+  const mastered = new TrackAnalysis(analyseTrack([clicks], SAMPLE_RATE));
+  assert.ok(mastered.envelope(4)[1] > 0.5, 'the clicks do peak high');
+  assert.ok(mastered.shape(4)[0] < 0.1, `but are drawn small: ${mastered.shape(4)[0]}`);
+});
+
 test('TrackAnalysis reads levels and hits by time', () => {
   const loop = drumLoop(120, 20);
   const analysis = new TrackAnalysis(analyseTrack(loop.channels, SAMPLE_RATE));

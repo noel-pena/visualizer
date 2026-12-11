@@ -12,6 +12,7 @@
     "test": "node --test test/",
     "start": "webpack serve --open --config webpack.config.dev.js",
     "build": "webpack --config webpack.config.prod.js",
+    "thumbs": "node tools/preset-thumbnails.mjs",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist"
   },
