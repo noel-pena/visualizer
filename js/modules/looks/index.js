@@ -8,6 +8,8 @@ import Rings from './Rings.js';
 import Spectrogram from './Spectrogram.js';
 import Vectorscope from './Vectorscope.js';
 import Levels from './Levels.js';
+import Plexus from './Plexus.js';
+import Flow from './Flow.js';
 
 // Every look the app offers, in menu order. To add one, write a module like
 // the ones above and list it here; its settings, presets and randomizing
@@ -42,4 +44,4 @@ import Levels from './Levels.js';
 //   randomWeight  optional: how often Randomize picks it (default 1)
 //
 // Changing a setting rebuilds the look, so create() can read params once.
-export const LOOKS = [Shapes, Synthwave, Particles, Spectrum, Scope, Ridges, Rings, Spectrogram, Vectorscope, Levels];
+export const LOOKS = [Shapes, Synthwave, Particles, Spectrum, Scope, Ridges, Rings, Spectrogram, Vectorscope, Levels, Plexus, Flow];
